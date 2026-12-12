@@ -23,9 +23,9 @@
             font-family: 'Outfit', sans-serif;
             background-color: var(--bg-dark);
             background-image:
-                radial-gradient(at 15% 15%, rgba(236, 72, 153, 0.2) 0, transparent 50%),
-                radial-gradient(at 85% 20%, rgba(139, 92, 246, 0.2) 0, transparent 50%),
-                radial-gradient(at 50% 90%, rgba(56, 189, 248, 0.15) 0, transparent 55%);
+                radial-gradient(at 15% 15%, rgba(236, 72, 153, 0.08) 0, transparent 50%),
+                radial-gradient(at 85% 20%, rgba(139, 92, 246, 0.09) 0, transparent 50%),
+                radial-gradient(at 50% 90%, rgba(56, 189, 248, 0.06) 0, transparent 55%);
             background-attachment: fixed;
             color: var(--text-main);
             line-height: 1.65;
@@ -39,11 +39,9 @@
 
         .glass-panel {
             background: var(--panel-bg);
-            backdrop-filter: blur(20px);
-            -webkit-backdrop-filter: blur(20px);
-            border-radius: 20px 20px 48px 20px;
+            border-radius: 20px;
             padding: 40px;
-            box-shadow: 0 20px 45px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+            box-shadow: 0 18px 44px -18px rgba(0, 0, 0, 0.6);
             border: 1px solid rgba(255, 255, 255, 0.08);
         }
 
@@ -54,11 +52,10 @@
 
         h1 {
             font-size: 2.35rem;
+            font-weight: 700;
+            letter-spacing: -0.01em;
+            color: #f8fafc;
             margin: 0 0 8px 0;
-            background: linear-gradient(120deg, #fff, #f472b6, #38bdf8);
-            -webkit-background-clip: text;
-            background-clip: text;
-            -webkit-text-fill-color: transparent;
         }
 
         h2 {
@@ -83,7 +80,7 @@
             background: rgba(0, 0, 0, 0.36);
             border-left: 4px solid var(--accent);
             padding: 16px 20px;
-            border-radius: 12px 12px 28px 12px;
+            border-radius: 12px;
             margin-bottom: 14px;
         }
 

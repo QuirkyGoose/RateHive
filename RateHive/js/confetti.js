@@ -62,7 +62,7 @@
                     spin: (Math.random() - 0.5) * 0.3,
                     rotation: Math.random() * Math.PI,
                     color: palette[Math.floor(Math.random() * palette.length)],
-                    shape: Math.random() < 0.15 ? 'star' : (Math.random() < 0.5 ? 'ribbon' : 'disc'),
+                    shape: (() => { const r = Math.random(); return r < 0.15 ? 'star' : r < 0.35 ? 'hex' : r < 0.65 ? 'ribbon' : 'disc'; })(),
                     life: 0,
                     maxLife: 110 + Math.random() * 90
                 });
@@ -115,6 +115,16 @@
                     ctx.fill();
                 } else if (p.shape === 'ribbon') {
                     ctx.fillRect(-p.size * 0.35, -p.size, p.size * 0.7, p.size * 2);
+                } else if (p.shape === 'hex') {
+                    ctx.beginPath();
+                    for (let i = 0; i < 6; i++) {
+                        const a = (Math.PI / 3) * i + Math.PI / 6;
+                        const hx = Math.cos(a) * p.size * 0.75;
+                        const hy = Math.sin(a) * p.size * 0.75;
+                        if (i === 0) ctx.moveTo(hx, hy); else ctx.lineTo(hx, hy);
+                    }
+                    ctx.closePath();
+                    ctx.fill();
                 } else {
                     ctx.beginPath();
                     ctx.arc(0, 0, p.size * 0.45, 0, Math.PI * 2);

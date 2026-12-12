@@ -486,12 +486,41 @@ body.show-preview-bg {
 }
 
 .rh-outcome-points {
+    display: inline-block;
     font-size: calc(var(--rh-font-size) * 0.96);
     font-weight: 800;
     color: #ffffff;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
     flex-shrink: 0;
+}
+
+.rh-outcome-points.is-bumped {
+    animation: rh-points-bump 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes rh-points-bump {
+    0% { transform: scale(1.14) translateY(-1px); }
+    100% { transform: scale(1) translateY(0); }
+}
+
+/* Staggered entrance when a new prediction renders. */
+.rh-bars.is-entering .rh-bar {
+    animation: rh-bar-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.rh-bars.is-entering .rh-bar:nth-child(2) { animation-delay: 0.06s; }
+.rh-bars.is-entering .rh-bar:nth-child(3) { animation-delay: 0.12s; }
+.rh-bars.is-entering .rh-bar:nth-child(4) { animation-delay: 0.18s; }
+.rh-bars.is-entering .rh-bar:nth-child(5) { animation-delay: 0.24s; }
+.rh-bars.is-entering .rh-bar:nth-child(6) { animation-delay: 0.3s; }
+.rh-bars.is-entering .rh-bar:nth-child(7) { animation-delay: 0.36s; }
+.rh-bars.is-entering .rh-bar:nth-child(8) { animation-delay: 0.42s; }
+.rh-bars.is-entering .rh-bar:nth-child(9) { animation-delay: 0.48s; }
+.rh-bars.is-entering .rh-bar:nth-child(n+10) { animation-delay: 0.54s; }
+
+@keyframes rh-bar-in {
+    from { opacity: 0; transform: translateY(10px) scale(0.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 .rh-bars.is-locked .rh-bar {
@@ -533,18 +562,24 @@ body.show-preview-bg {
     background: rgba(10, 12, 22, 0.85);
     backdrop-filter: blur(var(--rh-blur));
     opacity: 0;
-    transform: scale(1.4) rotate(-10deg);
-    transition: opacity 0.3s ease, transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+    transform: scale(2.3) rotate(-14deg) translateY(-10px);
+    transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .rh-stamp.is-active {
-    opacity: 1;
-    transform: scale(1) rotate(-4deg);
+    animation: rh-stamp-in 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .rh-stamp.is-exiting {
     opacity: 0;
     transform: scale(0.92) translateY(-6px);
+}
+
+@keyframes rh-stamp-in {
+    0% { opacity: 0; transform: scale(2.3) rotate(-14deg) translateY(-10px); }
+    55% { opacity: 1; transform: scale(0.96) rotate(-6deg) translateY(1px); }
+    75% { transform: scale(1.015) rotate(-4.5deg) translateY(0); }
+    100% { opacity: 1; transform: scale(1) rotate(-4deg) translateY(0); }
 }
 
 .rh-stamp-locked {
@@ -637,9 +672,17 @@ body.show-preview-bg {
     box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
     font-size: calc(var(--rh-font-size) * 0.82);
     opacity: 0;
-    transform: translateY(8px) scale(0.97);
-    transition: opacity 0.26s ease,
-                transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+    transform: translateY(14px) scale(0.94);
+    transition: opacity 0.22s ease,
+                transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Enter from the side the popup lives on: above-bars and top corners drop in. */
+#rh-root[data-popup-pos="above"] .rh-bet-popup,
+#rh-root[data-popup-pos="top-left"] .rh-bet-popup,
+#rh-root[data-popup-pos="top-right"] .rh-bet-popup {
+    transform: translateY(-14px) scale(0.94);
+}
 }
 
 #rh-root[data-popup-style="compact"] .rh-bet-popup {
@@ -707,7 +750,35 @@ body.show-preview-bg {
 
 .rh-bet-popup.is-out {
     opacity: 0;
-    transform: translateY(-6px) scale(0.97);
+    transform: translateY(-8px) scale(0.96);
+}
+
+/* Staggered inner choreography once the popup lands. */
+.rh-bet-popup.is-in .rh-bet-avatar-ring {
+    animation: rh-pop-avatar 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.rh-bet-popup.is-in .rh-bet-amount {
+    animation: rh-pop-amount 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.06s both;
+}
+
+.rh-bet-popup.is-in .rh-bet-outcome {
+    animation: rh-pop-outcome 0.32s ease-out 0.12s both;
+}
+
+@keyframes rh-pop-avatar {
+    from { opacity: 0; transform: scale(0.7); }
+    to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes rh-pop-amount {
+    from { opacity: 0.4; transform: scale(1.22); }
+    to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes rh-pop-outcome {
+    from { opacity: 0; transform: translateX(5px); }
+    to { opacity: 1; transform: translateX(0); }
 }
 
 .rh-bet-avatar-ring {
@@ -795,7 +866,17 @@ body.show-preview-bg {
     margin-top: 4px;
 }
 
+.rh-results-col:nth-child(2) {
+    animation-delay: 0.1s;
+}
+
+@keyframes rh-results-in {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
 .rh-results-col {
+    animation: rh-results-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
     background: rgba(12, 13, 24, 0.98);
     backdrop-filter: blur(var(--rh-blur));
     -webkit-backdrop-filter: blur(var(--rh-blur));
@@ -833,7 +914,7 @@ body.show-preview-bg {
     font-weight: 600;
     opacity: 0;
     transform: translateY(8px);
-    animation: rh-chip-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    animation: rh-chip-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .rh-result-chip.is-win {

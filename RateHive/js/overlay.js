@@ -41,7 +41,7 @@
         cornerRadius: num('corner_radius', 14, 0, 36),
         cornerStyle: params.get('corner_style') || 'signature',
         barOpacity: num('bar_opacity', 0.94, 0.35, 1.0),
-        glassBlur: num('glass_blur', 14, 0, 28),
+        glassBlur: num('glass_blur', 8, 0, 28),
         glowIntensity: num('glow_intensity', 1.0, 0, 2.0),
         colorMode: params.get('color_mode') || 'predictor',
 
@@ -202,7 +202,9 @@
                 overlay.startPrediction(demoPredictions);
             } else if (action === 'start_two') {
                 demoPredictions = makeSample(2);
-                overlay.startPrediction(demoPredictions);
+                // Force-display for this test button regardless of the
+                // include-two-options setting, so the button always works.
+                overlay.startPrediction(demoPredictions, { force: true });
             } else if (action === 'bet') {
                 placeBet(false);
             } else if (action === 'whale') {

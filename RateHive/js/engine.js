@@ -489,6 +489,7 @@
 
             this.bars.innerHTML = '';
             this.bars.classList.remove('is-locked', 'is-resolved');
+            this.bars.classList.toggle('is-entering', Boolean(animateIn));
 
             prediction.outcomes.forEach((outcome, index) => {
                 const bar = document.createElement('div');
@@ -571,8 +572,10 @@
                 if (previous !== outcome.channel_points) {
                     if (outcome.channel_points > previous) {
                         bar.classList.remove('is-pulsing');
+                        pointsEl.classList.remove('is-bumped');
                         void bar.offsetWidth;
                         bar.classList.add('is-pulsing');
+                        pointsEl.classList.add('is-bumped');
                     }
                     this.animateNumber(outcome.id, pointsEl, previous, outcome.channel_points);
                 } else {
@@ -660,7 +663,7 @@
             this.later(() => {
                 stamp.classList.remove('is-active');
                 stamp.classList.add('is-exiting');
-                this.later(() => stamp.remove(), 500);
+                this.later(() => stamp.remove(), 340);
             }, duration || 3400);
         }
 
@@ -677,9 +680,11 @@
                 });
             });
 
+            let chipIndex = 0;
             const chip = (entry, win) => {
                 const el = document.createElement('span');
                 el.className = `rh-result-chip ${win ? 'is-win' : 'is-loss'}`;
+                el.style.animationDelay = `${Math.min(chipIndex++ * 70, 560)}ms`;
                 el.innerHTML = `
                     <span class="rh-result-icon">${win ? '\u25B2' : '\u25BC'}</span>
                     <span class="rh-result-name"></span>

@@ -295,7 +295,8 @@
                     start: { type: 'triangle', notes: [[523.25, 0], [659.25, 0.09], [783.99, 0.18]] },
                     locked: { type: 'square', notes: [[392.0, 0], [329.63, 0.12]] },
                     paid: { type: 'triangle', notes: [[523.25, 0], [659.25, 0.1], [783.99, 0.2], [1046.5, 0.3]] },
-                    refunded: { type: 'sine', notes: [[392.0, 0], [311.13, 0.14]] }
+                    refunded: { type: 'sine', notes: [[392.0, 0], [311.13, 0.14]] },
+                    whale: { type: 'triangle', notes: [[880.0, 0], [1174.66, 0.08], [1567.98, 0.16]] }
                 };
                 const cue = cues[kind] || cues.start;
                 const now = ctx.currentTime;
@@ -436,7 +437,11 @@
             });
 
             if (this.config.confettiMode === 'both' || this.config.confettiMode === 'win') {
-                this.later(() => this.effects.burstWin(this.config.confettiIntensity, this.bars.getBoundingClientRect(), winnerColor), 140);
+                const winnerBar = winner ? barEls[merged.outcomes.indexOf(winner)] : null;
+                const bounds = winnerBar && winnerBar.getBoundingClientRect().width > 0
+                    ? winnerBar.getBoundingClientRect()
+                    : this.bars.getBoundingClientRect();
+                this.later(() => this.effects.burstWin(this.config.confettiIntensity, bounds, winnerColor), 140);
             }
 
             if (this.config.showResultsShowcase) {
@@ -486,6 +491,7 @@
         renderPrediction(animateIn) {
             const prediction = this.prediction;
             if (!prediction) return;
+            this._leaderId = null;
 
             this.bars.innerHTML = '';
             this.bars.classList.remove('is-locked', 'is-resolved');
@@ -501,7 +507,7 @@
                     <div class="rh-bar-sheen"></div>
                     <div class="rh-bar-content">
                         <div class="rh-bar-left">
-                            <span class="rh-winner-crown" aria-hidden="true">&#128081;</span>
+                            <span class="rh-winner-crown" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 7l4 4 5-6 5 6 4-4-1.5 11h-15L3 7z"/></svg></span>
                             <span class="rh-outcome-title"></span>
                         </div>
                         <div class="rh-bar-right">
@@ -548,6 +554,13 @@
             const barEls = this.bars.querySelectorAll('.rh-bar');
             const count = prediction.outcomes.length;
 
+            const liveStatus = prediction.status === 'ACTIVE' || prediction.status === 'LOCKED';
+            const leaderOutcome = liveStatus && maxPoints > 0
+                ? prediction.outcomes.find(outcome => outcome.channel_points === maxPoints)
+                : null;
+            const leaderId = leaderOutcome ? leaderOutcome.id : null;
+            const leaderChanged = Boolean(leaderId && this._leaderId && this._leaderId !== leaderId);
+
             prediction.outcomes.forEach((outcome, index) => {
                 const bar = barEls[index];
                 if (!bar) return;
@@ -582,6 +595,14 @@
                     pointsEl.textContent = outcome.channel_points > 0 ? this.formatNumber(outcome.channel_points) : '0';
                 }
 
+                const isLeader = outcome.id === leaderId;
+                bar.classList.toggle('is-leader', isLeader);
+                if (isLeader && leaderChanged && outcome.channel_points > previous) {
+                    bar.classList.remove('is-new-leader');
+                    void bar.offsetWidth;
+                    bar.classList.add('is-new-leader');
+                }
+
                 const pctEl = bar.querySelector('.rh-outcome-pct');
                 pctEl.textContent = `${pct}%`;
                 pctEl.classList.toggle('hidden', !this.config.showPercentages);
@@ -590,6 +611,8 @@
                 usersEl.textContent = `${outcome.users} ${outcome.users === 1 ? 'voter' : 'voters'}`;
                 usersEl.classList.toggle('hidden', !this.config.showVoterCount);
             });
+
+            this._leaderId = leaderId;
         }
 
         animateNumber(outcomeId, el, from, to) {
@@ -627,6 +650,17 @@
             const text = `${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}`;
             const state = remaining <= 5 ? 'critical' : (remaining <= 15 ? 'urgent' : '');
             this.setTimer(text, state);
+
+            // Final-seconds heartbeat: beat once per second change.
+            if (state === 'critical' && remaining > 0 && remaining !== this._lastCountSecond) {
+                [this.headerTimer, this.floatingTimer].forEach(timerEl => {
+                    timerEl.classList.remove('is-beating');
+                    void timerEl.offsetWidth;
+                    timerEl.classList.add('is-beating');
+                    setTimeout(() => timerEl.classList.remove('is-beating'), 520);
+                });
+            }
+            this._lastCountSecond = remaining;
         }
 
         setTimer(text, state) {
@@ -721,7 +755,9 @@
             if (amount < (Number(this.config.minBetPopup) || 0)) return;
 
             this.popupQueue.push(bet);
-            if (!this.popupDrain) this.drainPopups();
+            // Brief delay so the popup lands in sync with the bar's
+            // sheen/points-bump from updateProgress().
+            if (!this.popupDrain) this.popupDrain = setTimeout(() => this.drainPopups(), 120);
         }
 
         drainPopups() {
@@ -750,8 +786,16 @@
             const outcomeColor = bet.outcomeColor || (outcome ? this.colorFor(outcome, outcomeIndex) : '#ec4899');
             const userColor = bet.userColor || outcomeColor || '#38bdf8';
 
+            const topPredictor = outcome && Array.isArray(outcome.top_predictors) ? outcome.top_predictors[0] : null;
+            const isWhaleMoment = Boolean(
+                topPredictor &&
+                Number(bet.amount) >= 5000 &&
+                String(topPredictor.user_name || '').toLowerCase() === String(bet.userName || '').toLowerCase()
+            );
+
             const el = document.createElement('div');
             el.className = 'rh-bet-popup';
+            if (isWhaleMoment) el.classList.add('is-whale');
             el.style.setProperty('--user-color', userColor);
             el.style.setProperty('--outcome-color', outcomeColor);
 
@@ -779,6 +823,14 @@
 
             target.appendChild(el);
             requestAnimationFrame(() => el.classList.add('is-in'));
+
+            if (isWhaleMoment) {
+                this.playSound('whale');
+                this.later(() => {
+                    const bar = this.bars.children[outcomeIndex];
+                    if (bar) this.effects.burstWin('subtle', bar.getBoundingClientRect(), outcomeColor);
+                }, 180);
+            }
 
             const entry = { el, timer: null };
             entry.timer = setTimeout(() => {

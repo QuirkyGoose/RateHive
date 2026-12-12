@@ -274,6 +274,16 @@ body.show-preview-bg {
     50% { transform: scale(1.03); }
 }
 
+.rh-timer-pill.is-beating,
+.rh-floating-timer.is-beating {
+    animation: rh-timer-beat 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes rh-timer-beat {
+    0% { transform: scale(1.14); }
+    100% { transform: scale(1); }
+}
+
 /* Outcome bars */
 .rh-bars {
     display: flex;
@@ -349,7 +359,7 @@ body.show-preview-bg {
     position: absolute;
     inset: 0;
     opacity: var(--rh-bar-opacity);
-    background: linear-gradient(180deg, color-mix(in srgb, var(--bar-color, #ec4899) 96%, #ffffff) 0%, var(--bar-color, #ec4899) 45%, color-mix(in srgb, var(--bar-color, #ec4899) 88%, #000000) 100%);
+    background: linear-gradient(180deg, var(--bar-color-light, var(--bar-color, #ec4899)) 0%, var(--bar-color, #ec4899) 45%, var(--bar-color-dark, #9d174d) 100%);
     transition: width 0.85s cubic-bezier(0.22, 1, 0.36, 1), background 0.4s ease, opacity 0.5s ease;
 }
 
@@ -439,13 +449,32 @@ body.show-preview-bg {
 
 .rh-winner-crown {
     display: none;
+    color: #facc15;
     font-size: calc(var(--rh-font-size) * 1.05);
     filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.35));
+    flex-shrink: 0;
 }
 
-.rh-bar.is-winner .rh-winner-crown {
+.rh-winner-crown svg {
+    display: block;
+    width: 1em;
+    height: 1em;
+}
+
+.rh-bar.is-winner .rh-winner-crown,
+.rh-bar.is-leader .rh-winner-crown {
     display: inline-block;
     animation: rh-crown-pop 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rh-bar.is-new-leader {
+    animation: rh-leader-pulse 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes rh-leader-pulse {
+    0% { transform: scale(1); }
+    35% { transform: scale(1.02); }
+    100% { transform: scale(1); }
 }
 
 @keyframes rh-crown-pop {
@@ -539,6 +568,31 @@ body.show-preview-bg {
 .rh-bar.is-loser {
     opacity: 0.42;
     filter: grayscale(0.7);
+}
+
+/* Stagger the loser dimming once results land. */
+.rh-bars.is-resolved .rh-bar.is-loser:nth-child(2) { transition-delay: 0.09s; }
+.rh-bars.is-resolved .rh-bar.is-loser:nth-child(3) { transition-delay: 0.18s; }
+.rh-bars.is-resolved .rh-bar.is-loser:nth-child(4) { transition-delay: 0.27s; }
+.rh-bars.is-resolved .rh-bar.is-loser:nth-child(5) { transition-delay: 0.36s; }
+.rh-bars.is-resolved .rh-bar.is-loser:nth-child(6) { transition-delay: 0.45s; }
+.rh-bars.is-resolved .rh-bar.is-loser:nth-child(7) { transition-delay: 0.54s; }
+.rh-bars.is-resolved .rh-bar.is-loser:nth-child(8) { transition-delay: 0.63s; }
+.rh-bars.is-resolved .rh-bar.is-loser:nth-child(9) { transition-delay: 0.72s; }
+.rh-bars.is-resolved .rh-bar.is-loser:nth-child(n+10) { transition-delay: 0.81s; }
+
+/* Leader tick on stacked bars: where this bar stands vs the current leader. */
+#rh-root[data-layout="stacked"] .rh-bar::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: var(--leader-pct, 100%);
+    width: 2px;
+    background: rgba(255, 255, 255, 0.7);
+    z-index: 1;
+    pointer-events: none;
+    transition: left 0.85s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Status stamps */
@@ -672,7 +726,7 @@ body.show-preview-bg {
     box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
     font-size: calc(var(--rh-font-size) * 0.82);
     opacity: 0;
-    transform: translateY(14px) scale(0.94);
+    transform: translateY(var(--pop-rise, 14px)) scale(0.94);
     transition: opacity 0.22s ease,
                 transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -681,7 +735,7 @@ body.show-preview-bg {
 #rh-root[data-popup-pos="above"] .rh-bet-popup,
 #rh-root[data-popup-pos="top-left"] .rh-bet-popup,
 #rh-root[data-popup-pos="top-right"] .rh-bet-popup {
-    transform: translateY(-14px) scale(0.94);
+    --pop-rise: -14px;
 }
 }
 
@@ -751,6 +805,21 @@ body.show-preview-bg {
 .rh-bet-popup.is-out {
     opacity: 0;
     transform: translateY(-8px) scale(0.96);
+}
+
+/* Whale moment: a takeover-sized bet gets a bigger entrance. */
+.rh-bet-popup.is-whale {
+    border-width: 1.5px;
+}
+
+.rh-bet-popup.is-whale.is-in {
+    animation: rh-whale-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes rh-whale-in {
+    0% { opacity: 0; transform: translateY(var(--pop-rise, 14px)) scale(0.9); }
+    60% { opacity: 1; transform: translateY(-2px) scale(1.04); }
+    100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 /* Staggered inner choreography once the popup lands. */

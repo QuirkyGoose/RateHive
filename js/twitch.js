@@ -11,7 +11,7 @@
 
   // Public Twitch application Client ID (not a secret).
   // Keep in sync with DEFAULT_CLIENT_ID in js/dashboard.js.
-  const DEFAULT_CLIENT_ID = '3iov7b5p32ry0cvbbr79sygd91o7a5';
+  const DEFAULT_CLIENT_ID = 'im40nfup99isxrfastl436fnuhqu6x';
 
   function getClientId() {
     // Prefer a value supplied by the dashboard, then a global, then the default.

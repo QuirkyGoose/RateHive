@@ -8,7 +8,7 @@
     // Public Twitch application Client ID (not a secret). A ?client_id= URL
     // param or a saved localStorage value overrides this default.
     // Keep in sync with DEFAULT_CLIENT_ID in js/twitch.js.
-    const DEFAULT_CLIENT_ID = '3iov7b5p32ry0cvbbr79sygd91o7a5';
+    const DEFAULT_CLIENT_ID = 'im40nfup99isxrfastl436fnuhqu6x';
 
     function resolveClientId() {
         const params = new URLSearchParams(window.location.search);

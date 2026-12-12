@@ -2,7 +2,7 @@
 
 :root {
     --bg-dark: #080911;
-    --panel-bg: rgba(16, 17, 31, 0.78);
+    --panel-bg: rgba(16, 17, 31, 0.95);
     --panel-border: rgba(255, 255, 255, 0.09);
     --text-main: #f1f5f9;
     --text-muted: #94a3b8;
@@ -11,7 +11,8 @@
     --accent-cyan: #38bdf8;
     --twitch: #9146FF;
     --twitch-hover: #772ce8;
-    --shadow-glow: rgba(236, 72, 153, 0.22);
+    --shadow-glow: rgba(236, 72, 153, 0.1);
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 * {
@@ -24,9 +25,9 @@
 body {
     background-color: var(--bg-dark);
     background-image:
-        radial-gradient(at 12% 10%, rgba(236, 72, 153, 0.2) 0, transparent 48%),
-        radial-gradient(at 88% 14%, rgba(139, 92, 246, 0.22) 0, transparent 50%),
-        radial-gradient(at 50% 95%, rgba(56, 189, 248, 0.16) 0, transparent 55%);
+        radial-gradient(at 12% 10%, rgba(236, 72, 153, 0.09) 0, transparent 48%),
+        radial-gradient(at 88% 14%, rgba(139, 92, 246, 0.1) 0, transparent 50%),
+        radial-gradient(at 50% 95%, rgba(56, 189, 248, 0.07) 0, transparent 55%);
     background-attachment: fixed;
     color: var(--text-main);
     min-height: 100vh;
@@ -43,12 +44,16 @@ body {
 
 .glass-panel {
     background: var(--panel-bg);
-    backdrop-filter: blur(22px);
-    -webkit-backdrop-filter: blur(22px);
     border: 1px solid var(--panel-border);
-    border-radius: 22px 22px 48px 22px;
+    border-radius: 20px;
     padding: 2.5rem;
-    box-shadow: 0 25px 55px -12px rgba(0, 0, 0, 0.7), 0 0 48px var(--shadow-glow);
+    box-shadow: 0 18px 44px -18px rgba(0, 0, 0, 0.65);
+    animation: rh-panel-in 0.45s var(--ease-out) both;
+}
+
+@keyframes rh-panel-in {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
 }
 
 .hidden {
@@ -73,7 +78,6 @@ body {
 .brand-wordmark {
     height: 54px;
     width: auto;
-    filter: drop-shadow(0 0 18px rgba(236, 72, 153, 0.45));
 }
 
 .version-badge {
@@ -85,18 +89,16 @@ body {
     font-weight: 700;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    background: linear-gradient(135deg, rgba(236, 72, 153, 0.28), rgba(139, 92, 246, 0.28));
-    border: 1px solid rgba(236, 72, 153, 0.55);
-    color: #fbcfe8;
+    background: rgba(236, 72, 153, 0.14);
+    border: 1px solid rgba(236, 72, 153, 0.35);
+    color: #f9a8d4;
 }
 
 h1 {
     font-size: 2.35rem;
-    font-weight: 800;
-    background: linear-gradient(120deg, #ffffff 12%, #f472b6 55%, #38bdf8 95%);
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: #f8fafc;
     margin-bottom: 0.45rem;
 }
 
@@ -115,7 +117,6 @@ p {
     height: 1.35em;
     width: auto;
     vertical-align: middle;
-    filter: drop-shadow(0 0 8px rgba(255, 255, 255, 0.3));
 }
 
 /* Actions */
@@ -127,12 +128,6 @@ p {
     margin: 0 auto 2rem;
 }
 
-.btn-row {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0.85rem;
-}
-
 .btn {
     display: inline-flex;
     align-items: center;
@@ -141,9 +136,9 @@ p {
     padding: 0.92rem 1.5rem;
     font-size: 1.02rem;
     font-weight: 600;
-    border-radius: 12px 12px 24px 12px;
+    border-radius: 12px;
     text-decoration: none;
-    transition: all 0.22s ease;
+    transition: background-color 0.18s ease, border-color 0.18s ease;
     border: none;
     cursor: pointer;
     width: 100%;
@@ -151,35 +146,23 @@ p {
 }
 
 .btn-twitch {
-    background: linear-gradient(135deg, #9146FF 0%, #772ce8 100%);
-    box-shadow: 0 6px 20px rgba(145, 70, 255, 0.45);
+    background-color: var(--twitch);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
     font-size: 1.1rem;
     padding: 1.05rem 1.75rem;
 }
 
 .btn-twitch:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 10px 28px rgba(145, 70, 255, 0.65);
+    background-color: var(--twitch-hover);
 }
 
 .btn-accent {
-    background: linear-gradient(135deg, var(--accent) 0%, var(--accent-alt) 100%);
-    box-shadow: 0 4px 16px rgba(236, 72, 153, 0.38);
+    background-color: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.16);
 }
 
 .btn-accent:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 24px rgba(236, 72, 153, 0.55);
-}
-
-.btn-paypal {
-    background-color: #0070ba;
-    box-shadow: 0 4px 14px rgba(0, 112, 186, 0.36);
-}
-
-.btn-paypal:hover {
-    background-color: #005ea6;
-    transform: translateY(-2px);
+    background-color: rgba(255, 255, 255, 0.14);
 }
 
 .btn-secondary {
@@ -188,8 +171,7 @@ p {
 }
 
 .btn-secondary:hover {
-    background-color: rgba(255, 255, 255, 0.15);
-    transform: translateY(-2px);
+    background-color: rgba(255, 255, 255, 0.14);
 }
 
 .icon,
@@ -204,7 +186,7 @@ p {
 .preview-card {
     background: rgba(5, 6, 14, 0.72);
     border: 1px solid rgba(255, 255, 255, 0.11);
-    border-radius: 18px 18px 34px 18px;
+    border-radius: 16px;
     padding: 1.25rem;
     margin-bottom: 2.25rem;
 }
@@ -229,7 +211,7 @@ p {
     aspect-ratio: 16 / 9;
     border-radius: 14px;
     overflow: hidden;
-    background: radial-gradient(circle at 50% 60%, rgba(236, 72, 153, 0.14), rgba(8, 9, 18, 0.96) 72%);
+    background: #0a0c16;
     border: 1px solid rgba(255, 255, 255, 0.09);
 }
 
@@ -256,13 +238,12 @@ p {
     font-size: 0.88rem;
     font-weight: 500;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: background-color 0.18s ease, border-color 0.18s ease;
 }
 
 .btn-chip:hover {
-    background: rgba(236, 72, 153, 0.26);
-    border-color: rgba(236, 72, 153, 0.65);
-    transform: translateY(-1px);
+    background: rgba(236, 72, 153, 0.16);
+    border-color: rgba(236, 72, 153, 0.45);
 }
 
 .btn-chip.accent {
@@ -317,8 +298,7 @@ p {
     width: 60px;
     height: 60px;
     border-radius: 50%;
-    border: 2px solid var(--accent);
-    box-shadow: 0 0 18px var(--shadow-glow);
+    border: 2px solid rgba(236, 72, 153, 0.65);
 }
 
 /* Settings */
@@ -326,7 +306,7 @@ p {
     font-size: 0.88rem;
     text-transform: uppercase;
     letter-spacing: 1.4px;
-    color: #f472b6;
+    color: #dd8fb4;
     margin: 1.85rem 0 1rem;
     padding-bottom: 0.5rem;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
@@ -385,10 +365,10 @@ select {
     border: 1px solid rgba(255, 255, 255, 0.13);
     color: #ffffff;
     padding: 0.72rem 0.95rem;
-    border-radius: 10px 10px 18px 10px;
+    border-radius: 10px;
     font-size: 0.95rem;
     outline: none;
-    transition: all 0.2s ease;
+    transition: border-color 0.18s ease, box-shadow 0.18s ease;
     appearance: none;
 }
 
@@ -404,7 +384,7 @@ input[type="number"]:focus,
 input[type="text"]:focus,
 select:focus {
     border-color: var(--accent);
-    box-shadow: 0 0 0 3px rgba(236, 72, 153, 0.22);
+    box-shadow: 0 0 0 3px rgba(236, 72, 153, 0.15);
 }
 
 select {
@@ -423,7 +403,7 @@ select option {
 /* OBS URL */
 .url-section {
     background: rgba(0, 0, 0, 0.42);
-    border-radius: 16px 16px 32px 16px;
+    border-radius: 16px;
     padding: 1.65rem;
     border: 1px solid rgba(255, 255, 255, 0.1);
     margin-top: 1rem;
@@ -436,28 +416,26 @@ select option {
 
 .url-box input {
     flex: 1;
-    color: #f9a8d4;
+    color: #e2e8f0;
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-size: 0.9rem;
 }
 
 .btn-copy {
     color: #ffffff;
+    background-color: #db2777;
     border: none;
     padding: 0 1.65rem;
-    border-radius: 10px 10px 20px 10px;
+    border-radius: 10px;
     font-weight: 700;
     font-size: 0.98rem;
     cursor: pointer;
-    transition: all 0.2s;
-    animation: rh-pulse 2.2s infinite;
+    transition: background-color 0.18s ease;
     white-space: nowrap;
 }
 
-@keyframes rh-pulse {
-    0% { background-color: rgba(236, 72, 153, 0.65); box-shadow: 0 0 0 rgba(236, 72, 153, 0.1); }
-    50% { background-color: rgba(139, 92, 246, 0.9); box-shadow: 0 0 18px rgba(236, 72, 153, 0.55); }
-    100% { background-color: rgba(236, 72, 153, 0.65); box-shadow: 0 0 0 rgba(236, 72, 153, 0.1); }
+.btn-copy:hover {
+    background-color: #be185d;
 }
 
 .footer-note {
@@ -471,13 +449,21 @@ select option {
     .glass-panel {
         padding: 1.4rem;
     }
-    .btn-row {
-        grid-template-columns: 1fr;
-    }
     .url-box {
         flex-direction: column;
     }
     .btn-copy {
         padding: 0.85rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
     }
 }

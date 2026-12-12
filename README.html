@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RateHive - Setup Tutorial &amp; Features Guide</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="icon" type="image/svg+xml" href="favicon.svg">
+    <style>
+        :root {
+            --bg-dark: #080911;
+            --panel-bg: rgba(16, 17, 31, 0.88);
+            --text-main: #f1f5f9;
+            --text-muted: #94a3b8;
+            --accent: #ec4899;
+            --accent-alt: #8b5cf6;
+            --cyan: #38bdf8;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Outfit', sans-serif;
+            background-color: var(--bg-dark);
+            background-image:
+                radial-gradient(at 15% 15%, rgba(236, 72, 153, 0.2) 0, transparent 50%),
+                radial-gradient(at 85% 20%, rgba(139, 92, 246, 0.2) 0, transparent 50%),
+                radial-gradient(at 50% 90%, rgba(56, 189, 248, 0.15) 0, transparent 55%);
+            background-attachment: fixed;
+            color: var(--text-main);
+            line-height: 1.65;
+        }
+
+        .container {
+            max-width: 920px;
+            margin: 40px auto;
+            padding: 0 20px;
+        }
+
+        .glass-panel {
+            background: var(--panel-bg);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border-radius: 20px 20px 48px 20px;
+            padding: 40px;
+            box-shadow: 0 20px 45px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 34px;
+        }
+
+        h1 {
+            font-size: 2.35rem;
+            margin: 0 0 8px 0;
+            background: linear-gradient(120deg, #fff, #f472b6, #38bdf8);
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        h2 {
+            font-size: 1.5rem;
+            margin: 30px 0 14px 0;
+            color: var(--cyan);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            padding-bottom: 8px;
+        }
+
+        p, li {
+            font-size: 1.03rem;
+            color: var(--text-muted);
+        }
+
+        .highlight {
+            color: var(--text-main);
+            font-weight: 600;
+        }
+
+        .feature-card {
+            background: rgba(0, 0, 0, 0.36);
+            border-left: 4px solid var(--accent);
+            padding: 16px 20px;
+            border-radius: 12px 12px 28px 12px;
+            margin-bottom: 14px;
+        }
+
+        .feature-name {
+            font-size: 1.1rem;
+            color: #f472b6;
+            font-weight: 700;
+            margin-bottom: 4px;
+        }
+
+        .feature-card p {
+            margin: 0;
+            color: var(--text-main);
+        }
+
+        .back-link {
+            display: inline-block;
+            margin-bottom: 16px;
+            color: #f472b6;
+            text-decoration: none;
+            font-weight: 600;
+        }
+
+        .back-link:hover {
+            text-decoration: underline;
+        }
+
+        .footer {
+            text-align: center;
+            margin-top: 38px;
+            padding-top: 20px;
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
+            color: rgba(255, 255, 255, 0.45);
+            font-size: 0.95rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="glass-panel">
+            <a href="index.html" class="back-link">&larr; Back to Dashboard</a>
+            <div class="header">
+                <h1>Welcome to RateHive</h1>
+                <p>A modern, deeply customizable Twitch channel points prediction overlay with live bettor popups and realistic sparkle confetti.</p>
+            </div>
+
+            <h2>OBS Studio Setup Instructions</h2>
+            <ol>
+                <li>Open the <a href="index.html" style="color: #38bdf8;">RateHive Dashboard</a> and click <span class="highlight">Connect with Twitch</span>. The dashboard URL you connect from (for example <code>https://your-host/index.html</code>) must be listed exactly as a Redirect URL in your Twitch Developer Console application, or Twitch will reject the login.</li>
+                <li>Customize your layout, font, corner radius, title visibility, 2-option prediction filter, bet popups, and confetti using the <span class="highlight">Live Overlay Preview</span>.</li>
+                <li>Copy your generated <span class="highlight">OBS Browser Source URL</span> at the bottom of the Dashboard.</li>
+                <li>In OBS Studio, add a new <span class="highlight">Browser Source</span> and paste the URL.</li>
+                <li>Set Width to <span class="highlight">1920</span> and Height to <span class="highlight">1080</span>.</li>
+                <li>Uncheck <span class="highlight">"Shutdown source when not visible"</span> so your WebSocket connection stays active across scene switches.</li>
+            </ol>
+
+            <h2>What's New in RateHive</h2>
+
+            <div class="feature-card">
+                <div class="feature-name">Live "Who Is Betting" Popups</div>
+                <p>Whenever viewers place or raise bets, sleek animated popups appear showing their Twitch avatar, display name, point amount, and the option they backed.</p>
+            </div>
+
+            <div class="feature-card">
+                <div class="feature-name">2-Option Prediction Toggle</div>
+                <p>Exclude standard 2-option predictions (keeping this overlay strictly for 3–10 option predictions like earlier versions) OR enable <span class="highlight">Show All Predictions</span> to display every prediction on stream.</p>
+            </div>
+
+            <div class="feature-card">
+                <div class="feature-name">Show or Hide Prediction Title</div>
+                <p>Toggle the prediction title header on or off while keeping your countdown timer, expanding bars, and point counters crisp.</p>
+            </div>
+
+            <div class="feature-card">
+                <div class="feature-name">Realistic 3D Sparkle Confetti</div>
+                <p>Physics-driven Canvas 2D confetti with 3D tumbling ribbons, metallic specular glints, bokeh discs, and twinkling 4-point star sparkles on prediction start and payout.</p>
+            </div>
+
+            <div class="feature-card">
+                <div class="feature-name">Top Predictor Chat Color Tinting &amp; Custom Themes</div>
+                <p>Keep the signature visual feature where each bar dynamically adopts its top predictor's Twitch chat color, or pick from curated Neon Cyber, Sunset Gold, Royal Amethyst, or Emerald Mint palettes.</p>
+            </div>
+
+            <div class="footer">
+                Powered by RateHive &bull; Always free, never solicited.
+            </div>
+        </div>
+    </div>
+</body>
+</html>

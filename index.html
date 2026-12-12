@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RateHive - Multi-Option Twitch Predictions Overlay</title>
+    <link rel="stylesheet" href="css/dashboard.css">
+    <link rel="icon" type="image/svg+xml" href="favicon.svg">
+</head>
+<body>
+    <div class="container">
+        <!-- Pre-login panel -->
+        <div class="glass-panel" id="login-panel">
+            <div class="header">
+                <div class="brand-row">
+                    <svg class="brand-wordmark" viewBox="0 0 176 54" role="img" aria-label="RateHive">
+                        <defs>
+                            <linearGradient id="wordmark-gradient" x1="0" y1="0" x2="1" y2="1">
+                                <stop offset="0" stop-color="#ffffff"></stop>
+                                <stop offset="0.55" stop-color="#f472b6"></stop>
+                                <stop offset="1" stop-color="#38bdf8"></stop>
+                            </linearGradient>
+                        </defs>
+                        <g fill="url(#wordmark-gradient)" font-family="Outfit, sans-serif" font-weight="800">
+                            <text x="1" y="38" font-size="30" letter-spacing="0.5">RATEHIVE</text>
+                        </g>
+                    </svg>
+                    <span class="version-badge">v2.0</span>
+                    <svg class="title-icon" viewBox="0 0 24 24" role="img" aria-label="Sparkle">
+                        <path fill="#f472b6" d="M12 1.6l2.55 7.35L22 11.5l-7.45 2.55L12 21.4l-2.55-7.35L2 11.5l7.45-2.55z"></path>
+                    </svg>
+                </div>
+                <h1>Multi-Option Twitch Predictions Overlay</h1>
+                <p>Dynamic expanding outcome bars tinted by your top bettors' chat colors, live bettor popups, fun sparkley confetti, and lots of customization!</p>
+            </div>
+
+            <div class="login-actions">
+                <a id="twitch-login-btn" class="btn btn-twitch" href="#connect">
+                    <svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path fill="currentColor" d="M13 2L4.5 13.5H10l-1.5 8.5L19 10h-5.5z"></path></svg>
+                    Connect with Twitch
+                </a>
+                <a href="README.html" target="_blank" class="btn btn-accent">
+                    <svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path fill="currentColor" d="M5 3h11l4 4v14H5zm2 2v14h11V8h-3V5zm2 5h7v2H9zm0 4h7v2H9z"></path></svg>
+                    Setup Tutorial &amp; Features Guide
+                </a>
+                <div class="btn-row">
+                    <a href="#support" class="btn btn-paypal">
+                        <svg viewBox="0 0 24 24" class="btn-icon" aria-hidden="true"><path fill="currentColor" d="M12 20.4l-1.2-1.1C6.4 15.3 3 12.2 3 8.5 3 5.5 5.4 3 8.4 3c1.7 0 3.3.8 4.3 2.1C13.7 3.8 15.3 3 17 3c3 0 5.4 2.5 5.4 5.5 0 3.7-3.4 6.8-7.8 10.8z"></path></svg>
+                        Donate / Tip
+                    </a>
+                    <a href="#follow" class="btn btn-secondary">
+                        <svg viewBox="0 0 24 24" class="btn-icon" aria-hidden="true"><path fill="currentColor" d="M12 3a5 5 0 015 5v2.2l1.8 3.1c.4.7-.1 1.7-.9 1.7H17a5.1 5.1 0 01-10 0H6.1c-.8 0-1.3-1-.9-1.7L7 10.2V8a5 5 0 015-5zm0 15.5a2 2 0 001.9-1.5H10a2 2 0 001.9 1.5z"></path></svg>
+                        Follow the Streamer
+                    </a>
+                </div>
+            </div>
+
+            <div class="preview-card" style="margin-bottom: 0;">
+                <div class="preview-header">
+                    <h3>Interactive Prediction Sandbox</h3>
+                    <span class="hint">Try starting predictions, simulating bets &amp; triggering confetti before logging in</span>
+                </div>
+                <div class="preview-frame-wrap">
+                    <iframe id="login-preview-frame" src="overlay.html?preview=true&amp;show_bg=true" title="Interactive prediction sandbox"></iframe>
+                </div>
+                <div class="test-toolbar" data-target="login-preview-frame">
+                    <button type="button" class="btn-chip accent" data-action="start_multi">Start 4-Option Pred</button>
+                    <button type="button" class="btn-chip" data-action="bet">Simulate Bet</button>
+                    <button type="button" class="btn-chip" data-action="whale">Whale Bet</button>
+                    <button type="button" class="btn-chip" data-action="lock">Lock Pred</button>
+                    <button type="button" class="btn-chip success" data-action="win">Resolve (Paid!)</button>
+                    <button type="button" class="btn-chip" data-action="refund">Cancel (Refunded)</button>
+                    <button type="button" class="btn-chip danger" data-action="clear">Clear</button>
+                </div>
+            </div>
+
+            <p class="footer-note">Powered by RateHive &bull; Made by one independent artist and tinkerer &bull; Always free, never solicited.</p>
+        </div>
+
+        <!-- Settings dashboard (shown after connecting) -->
+        <div class="glass-panel hidden" id="dashboard-panel">
+            <div class="user-profile">
+                <div class="user-profile-left">
+                    <svg id="user-avatar" viewBox="0 0 60 60" role="img" aria-label="Avatar">
+                        <defs>
+                            <linearGradient id="avatar-gradient" x1="0" y1="0" x2="1" y2="1">
+                                <stop offset="0" stop-color="#ec4899"></stop>
+                                <stop offset="1" stop-color="#38bdf8"></stop>
+                            </linearGradient>
+                        </defs>
+                        <rect width="60" height="60" rx="30" fill="url(#avatar-gradient)"></rect>
+                        <circle cx="30" cy="23" r="10" fill="#080911" opacity="0.55"></circle>
+                        <path d="M12 54c2-11 9-17 18-17s16 6 18 17z" fill="#080911" opacity="0.55"></path>
+                    </svg>
+                    <div>
+                        <h2 id="user-name">Loading...</h2>
+                        <p>Connected via Twitch &bull; RateHive Overlay</p>
+                    </div>
+                </div>
+                <div class="user-profile-actions">
+                    <button type="button" id="reset-btn" class="btn btn-secondary" style="width: auto; padding: 0.6rem 1.1rem; font-size: 0.9rem;">Reset Defaults</button>
+                    <a href="README.html" target="_blank" class="btn btn-accent" style="width: auto; padding: 0.6rem 1.2rem; font-size: 0.9rem;">Setup Guide</a>
+                </div>
+            </div>
+
+            <div class="preview-card">
+                <div class="preview-header">
+                    <h3>Live Overlay Preview</h3>
+                    <span class="hint">Every setting updates this preview &amp; your OBS Browser Source URL in real time</span>
+                </div>
+                <div class="preview-frame-wrap">
+                    <iframe id="dash-preview-frame" src="about:blank" title="Live overlay preview"></iframe>
+                </div>
+                <div class="test-toolbar" data-target="dash-preview-frame">
+                    <button type="button" class="btn-chip accent" data-action="start_multi">Test 4-Option Pred</button>
+                    <button type="button" class="btn-chip accent" data-action="start_two">Test 2-Option Pred</button>
+                    <button type="button" class="btn-chip" data-action="bet">Simulate Bet</button>
+                    <button type="button" class="btn-chip" data-action="whale">Whale Bet</button>
+                    <button type="button" class="btn-chip" data-action="lock">Lock</button>
+                    <button type="button" class="btn-chip success" data-action="win">Resolve (Paid!)</button>
+                    <button type="button" class="btn-chip" data-action="refund">Refunded</button>
+                    <button type="button" class="btn-chip danger" data-action="clear">Clear</button>
+                </div>
+            </div>
+
+            <form id="settings-form">
+                <div class="section-heading">Prediction Rules &amp; Header Display</div>
+                <div class="settings-grid">
+                    <div class="setting-group">
+                        <label for="include_two_options">2-Option Predictions</label>
+                        <span class="hint">Exclude standard 2-option predictions (like the original 1.0) or show all predictions.</span>
+                        <select id="include_two_options">
+                            <option value="false" selected>Exclude 2-Option (Multi-Option 3+ Only)</option>
+                            <option value="true">Show All Predictions (Include 2-Option)</option>
+                        </select>
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="show_title">Prediction Title Bar</label>
+                        <span class="hint">Show or hide the prediction question header above the outcome bars.</span>
+                        <select id="show_title">
+                            <option value="true" selected>Show Prediction Title</option>
+                            <option value="false">Hide Title (Bars &amp; Timer Only)</option>
+                        </select>
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="show_timer">Countdown Timer</label>
+                        <span class="hint">Display live locking countdown timer.</span>
+                        <select id="show_timer">
+                            <option value="true" selected>Show Timer</option>
+                            <option value="false">Hide Timer</option>
+                        </select>
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="show_percentages">Outcome Odds (%)</label>
+                        <span class="hint">Show percentage share pill inside each option bar.</span>
+                        <select id="show_percentages">
+                            <option value="true" selected>Show Percentages</option>
+                            <option value="false">Hide Percentages</option>
+                        </select>
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="show_voters">Voter Count Badge</label>
+                        <span class="hint">Show how many viewers bet on each option.</span>
+                        <select id="show_voters">
+                            <option value="true" selected>Show Voter Count</option>
+                            <option value="false">Hide Voter Count</option>
+                        </select>
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="number_format">Point Number Format</label>
+                        <span class="hint">Full comma-separated numbers or compact K/M shorthand.</span>
+                        <select id="number_format">
+                            <option value="full" selected>Full (24,500)</option>
+                            <option value="compact">Compact (24.5K)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="section-heading">Layout, Sizing &amp; Screen Position</div>
+                <div class="settings-grid">
+                    <div class="setting-group">
+                        <label for="layout_mode">Bar Layout Style</label>
+                        <span class="hint">Side-by-side expanding bars, vertical rows, or floating pills.</span>
+                        <select id="layout_mode">
+                            <option value="horizontal" selected>Horizontal Expanding Bars (Classic)</option>
+                            <option value="stacked">Stacked Progress Rows</option>
+                            <option value="pills">Floating Grid Pills</option>
+                        </select>
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="option_lines">Option Text Layout</label>
+                        <span class="hint">Single line or stacked 2-line layout (title on top, stats on bottom) to prevent overlap.</span>
+                        <select id="option_lines">
+                            <option value="two-line" selected>Two Lines (Title Top, Stats Bottom)</option>
+                            <option value="one-line">One Line (Side-by-Side)</option>
+                        </select>
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="position">Screen Anchor Position</label>
+                        <span class="hint">Where the overlay anchors inside your 1920x1080 OBS canvas.</span>
+                        <select id="position">
+                            <option value="top-left" selected>Top Left</option>
+                            <option value="top-center">Top Center</option>
+                            <option value="top-right">Top Right</option>
+                            <option value="center">Center</option>
+                            <option value="bottom-left">Bottom Left</option>
+                            <option value="bottom-center">Bottom Center</option>
+                            <option value="bottom-right">Bottom Right</option>
+                        </select>
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="overlay_width">Overlay Width <span class="range-val" id="val_overlay_width">1080px</span></label>
+                        <span class="hint">Maximum width of the prediction container.</span>
+                        <input type="range" id="overlay_width" value="1080" min="500" max="1800" step="20">
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="scale">Global Scale <span class="range-val" id="val_scale">1.00x</span></label>
+                        <span class="hint">Zoom the entire overlay up or down proportionally.</span>
+                        <input type="range" id="scale" value="1.0" min="0.6" max="1.6" step="0.05">
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="bar_height">Bar Height <span class="range-val" id="val_bar_height">50px</span></label>
+                        <span class="hint">Height of each outcome bar.</span>
+                        <input type="range" id="bar_height" value="50" min="34" max="80" step="2">
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="bar_gap">Spacing Between Bars <span class="range-val" id="val_bar_gap">10px</span></label>
+                        <span class="hint">Gap between individual outcome bars.</span>
+                        <input type="range" id="bar_gap" value="10" min="2" max="28" step="1">
+                    </div>
+                </div>
+
+                <div class="section-heading">Typography, Corners, Color Themes &amp; Glass Aesthetics</div>
+                <div class="settings-grid">
+                    <div class="setting-group">
+                        <label for="font_family">Font Family</label>
+                        <span class="hint">Choose from modern stream typography or classic display faces.</span>
+                        <select id="font_family">
+                            <option value="Outfit" selected>Outfit (Modern Geometric)</option>
+                            <option value="Francois One">Francois One (Classic Display)</option>
+                            <option value="Space Grotesk">Space Grotesk (Tech Sharp)</option>
+                            <option value="Chakra Petch">Chakra Petch (Esports Cyber)</option>
+                            <option value="Bebas Neue">Bebas Neue (Tall Impact)</option>
+                            <option value="Poppins">Poppins (Clean Rounded)</option>
+                            <option value="Montserrat">Montserrat (Bold Broadcast)</option>
+                            <option value="Fredoka">Fredoka (Playful Bubbly)</option>
+                            <option value="Rubik">Rubik (Modern Streamer)</option>
+                            <option value="Rajdhani">Rajdhani (Sleek Sci-Fi HUD)</option>
+                            <option value="Righteous">Righteous (Funky Retro)</option>
+                            <option value="Anton">Anton (Heavy Esports)</option>
+                            <option value="Bangers">Bangers (Comic Hype)</option>
+                            <option value="Orbitron">Orbitron (Digital HUD)</option>
+                            <option value="Wallpoet">Wallpoet (Digital Clock LED)</option>
+                            <option value="Silkscreen">Silkscreen (Crisp Pixel)</option>
+                            <option value="Press Start 2P">Press Start 2P (8-Bit Arcade Pixel)</option>
+                            <option value="JetBrains Mono">JetBrains Mono (HUD Mono)</option>
+                        </select>
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="font_size">Font Size <span class="range-val" id="val_font_size">18px</span></label>
+                        <span class="hint">Base text size across titles, options, and popups.</span>
+                        <input type="range" id="font_size" value="18" min="12" max="32" step="1">
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="text_style">Text Readability Style</label>
+                        <span class="hint">Shadow or outline treatment over bright gameplay.</span>
+                        <select id="text_style">
+                            <option value="shadow" selected>Crisp Drop Shadow</option>
+                            <option value="outline">Bold Dark Outline</option>
+                            <option value="glow">Luminous Neon Glow</option>
+                            <option value="clean">Clean Minimal</option>
+                        </select>
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="corner_style">Corner Shape Style</label>
+                        <span class="hint">Signature asymmetric cut or uniform rounded corners.</span>
+                        <select id="corner_style">
+                            <option value="signature" selected>Signature Cut Corner</option>
+                            <option value="uniform">Uniform Rounded</option>
+                        </select>
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="corner_radius">Corner Radius <span class="range-val" id="val_corner_radius">14px</span></label>
+                        <span class="hint">Roundness from sharp (0px) to pill-like (34px).</span>
+                        <input type="range" id="corner_radius" value="14" min="0" max="34" step="1">
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="color_mode">Color Themes!</label>
+                        <span class="hint">Dynamic top-bettor Twitch chat colors or curated themes.</span>
+                        <select id="color_mode">
+                            <option value="predictor" selected>Top Predictor's Chat Color (Signature)</option>
+                            <option value="twitch">Twitch Outcome Palette</option>
+                            <option value="cyber">Neon Cyber</option>
+                            <option value="sunset">Sunset Gold</option>
+                            <option value="amethyst">Royal Amethyst</option>
+                            <option value="emerald">Emerald Mint</option>
+                            <option value="sandals">Sandals Beachy</option>
+                            <option value="druid">Druid Forest Moss</option>
+                            <option value="sakura">Sakura Blossom</option>
+                            <option value="vaporwave">Vaporwave Synth</option>
+                            <option value="crimson">Crimson Esports</option>
+                            <option value="pastel">Cozy Pastel</option>
+                            <option value="midnight">Midnight Galaxy</option>
+                            <option value="caras_pantones">Caras Pantones</option>
+                        </select>
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="bar_opacity">Bar Fill Opacity <span class="range-val" id="val_bar_opacity">94%</span></label>
+                        <span class="hint">Translucency of the colored bar gradients.</span>
+                        <input type="range" id="bar_opacity" value="0.94" min="0.4" max="1.0" step="0.02">
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="glass_blur">Backdrop Glass Blur <span class="range-val" id="val_glass_blur">14px</span></label>
+                        <span class="hint">Frosted glass blur behind headers, popups, and bars.</span>
+                        <input type="range" id="glass_blur" value="14" min="0" max="28" step="1">
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="glow_intensity">Neon Glow Intensity <span class="range-val" id="val_glow_intensity">1.00x</span></label>
+                        <span class="hint">Ambient bloom around bars, timer, and bet popups.</span>
+                        <input type="range" id="glow_intensity" value="1.0" min="0" max="2.0" step="0.05">
+                    </div>
+                </div>
+
+                <div class="section-heading">Live Bet Activity Popups ("Who Is Betting")</div>
+                <div class="settings-grid">
+                    <div class="setting-group">
+                        <label for="enable_popups">Bet Activity Popups</label>
+                        <span class="hint">Show quick popups when viewers bet, showing avatar, amount &amp; option.</span>
+                        <select id="enable_popups">
+                            <option value="true" selected>Enabled</option>
+                            <option value="false">Disabled</option>
+                        </select>
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="popup_style">Popup Card Style</label>
+                        <span class="hint">Visual look of each bettor notification pill.</span>
+                        <select id="popup_style">
+                            <option value="glass" selected>Glass Pill with Avatar Ring</option>
+                            <option value="neon">Neon Outcome Tinted Card</option>
+                            <option value="compact">Compact Minimal Tag</option>
+                            <option value="cyber">Cyber HUD Chamfered</option>
+                            <option value="frosted">Frosted Crystal Light</option>
+                            <option value="pill-glow">Gradient Glow Pill</option>
+                            <option value="stacked-card">Two-Row Mini Card</option>
+                        </select>
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="popup_position">Popup Placement</label>
+                        <span class="hint">Where bet popups appear on screen or relative to the bars.</span>
+                        <select id="popup_position">
+                            <option value="below" selected>Below Prediction Bars</option>
+                            <option value="above">Above Prediction Bars</option>
+                            <option value="top-left">Top-Left Corner Feed</option>
+                            <option value="top-right">Top-Right Corner Feed</option>
+                            <option value="bottom-left">Bottom-Left Corner Feed</option>
+                            <option value="corner">Bottom-Right Corner Feed</option>
+                        </select>
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="popup_duration">Popup Duration <span class="range-val" id="val_popup_duration">4.2s</span></label>
+                        <span class="hint">How long each bet popup stays visible before gliding out.</span>
+                        <input type="range" id="popup_duration" value="4.2" min="2.0" max="8.0" step="0.2">
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="max_popups">Max Simultaneous Popups</label>
+                        <span class="hint">Cap how many bet popups are shown at once (1–6).</span>
+                        <input type="number" id="max_popups" value="4" min="1" max="6">
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="min_bet_popup">Minimum Bet for Popup (pts)</label>
+                        <span class="hint">Ignore tiny bets below this point threshold (0 = show all).</span>
+                        <input type="number" id="min_bet_popup" value="0" min="0" max="1000000" step="50">
+                    </div>
+                </div>
+
+                <div class="section-heading">Confetti, Sound Effects &amp; Post-Win Showcase</div>
+                <div class="settings-grid">
+                    <div class="setting-group">
+                        <label for="confetti_mode">Sparkle Confetti Triggers</label>
+                        <span class="hint">When to fire realistic 3D ribbons and star sparkles.</span>
+                        <select id="confetti_mode">
+                            <option value="both" selected>Start + Win Celebration</option>
+                            <option value="win">Win (Paid) Only</option>
+                            <option value="start">Prediction Start Only</option>
+                            <option value="off">Disabled</option>
+                        </select>
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="confetti_intensity">Confetti Density</label>
+                        <span class="hint">Particle count &amp; sparkle burst density.</span>
+                        <select id="confetti_intensity">
+                            <option value="subtle">Subtle Twinkles</option>
+                            <option value="balanced" selected>Balanced (Recommended)</option>
+                            <option value="party">Full Party Burst</option>
+                        </select>
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="show_results">Top Winners &amp; Losers Cards</label>
+                        <span class="hint">Display top point winners and losses after payout.</span>
+                        <select id="show_results">
+                            <option value="true" selected>Show Winners &amp; Losers</option>
+                            <option value="false">Hide Results Cards</option>
+                        </select>
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="results_hold">Post-Win Display Time <span class="range-val" id="val_results_hold">40s</span></label>
+                        <span class="hint">How long winning bars &amp; results linger before fading out.</span>
+                        <input type="range" id="results_hold" value="40" min="10" max="90" step="5">
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="sound_volume">Sound Effects Volume <span class="range-val" id="val_sound_volume">70%</span></label>
+                        <span class="hint">Volume for start, locked, and paid cues (0% = muted).</span>
+                        <input type="range" id="sound_volume" value="0.7" min="0" max="1.0" step="0.05">
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="show_bg">Overlay Background</label>
+                        <span class="hint">Keep transparent for OBS compositing over your stream.</span>
+                        <select id="show_bg">
+                            <option value="false" selected>Transparent (OBS Overlay)</option>
+                            <option value="true">Dark Ambient Backdrop (Testing)</option>
+                        </select>
+                    </div>
+                </div>
+            </form>
+
+            <div class="url-section">
+                <h3 style="margin-bottom: 0.35rem;">Your OBS Browser Source URL</h3>
+                <p class="hint" style="margin-bottom: 1rem;">Paste this into an OBS <strong>Browser Source</strong> (Width: <strong>1920</strong>, Height: <strong>1080</strong>). Uncheck "Shutdown source when not visible" so active predictions stay connected smoothly.</p>
+                <div class="url-box">
+                    <input type="text" id="obs-url" readonly value="Loading...">
+                    <button type="button" class="btn-copy" id="copy-btn">Copy</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/dashboard.js"></script>
+</body>
+</html>

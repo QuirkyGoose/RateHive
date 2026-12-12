@@ -1,0 +1,236 @@
+/* Overlay bootstrap: reads display settings and runs the local demo sandbox. */
+(function () {
+    'use strict';
+
+    const params = new URLSearchParams(window.location.search);
+    const hash = window.location.hash && window.location.hash.length > 1
+        ? new URLSearchParams(window.location.hash.slice(1))
+        : new URLSearchParams();
+
+    const bool = (key, fallback) => {
+        if (!params.has(key)) return fallback;
+        return params.get(key) !== 'false' && params.get(key) !== '0';
+    };
+
+    const num = (key, fallback, min, max) => {
+        if (!params.has(key)) return fallback;
+        const value = parseFloat(params.get(key));
+        if (!Number.isFinite(value)) return fallback;
+        if (min !== undefined && value < min) return min;
+        if (max !== undefined && value > max) return max;
+        return value;
+    };
+
+    const config = {
+        accessToken: params.get('access_token') || hash.get('access_token') || '',
+        previewMode: bool('preview', false),
+
+        includeTwoOptions: bool('include_two_options', false),
+        showTitle: bool('show_title', true),
+        layoutMode: params.get('layout_mode') || 'horizontal',
+        optionLines: params.get('option_lines') || 'two-line',
+        position: params.get('position') || 'top-left',
+        overlayWidth: num('overlay_width', 1080, 480, 1880),
+        scale: num('scale', 1.0, 0.5, 1.8),
+        barHeight: num('bar_height', 50, 32, 84),
+        barGap: num('bar_gap', 10, 2, 28),
+
+        fontFamily: params.get('font_family') || 'Outfit',
+        fontSize: num('font_size', 18, 12, 34),
+        textStyle: params.get('text_style') || 'shadow',
+        cornerRadius: num('corner_radius', 14, 0, 36),
+        cornerStyle: params.get('corner_style') || 'signature',
+        barOpacity: num('bar_opacity', 0.94, 0.35, 1.0),
+        glassBlur: num('glass_blur', 14, 0, 28),
+        glowIntensity: num('glow_intensity', 1.0, 0, 2.0),
+        colorMode: params.get('color_mode') || 'predictor',
+
+        showPercentages: bool('show_percentages', true),
+        showVoterCount: bool('show_voters', true),
+        numberFormat: params.get('number_format') || 'full',
+        showTimer: bool('show_timer', true),
+
+        enableBetPopups: bool('enable_popups', true),
+        popupStyle: params.get('popup_style') || 'glass',
+        popupPosition: params.get('popup_position') || 'below',
+        popupDuration: num('popup_duration', 4.2, 1.8, 9.0),
+        maxPopups: Math.round(num('max_popups', 4, 1, 8)),
+        minBetPopup: num('min_bet_popup', 0, 0, 1000000),
+
+        confettiMode: params.get('confetti_mode') || 'both',
+        confettiIntensity: params.get('confetti_intensity') || 'balanced',
+        showResultsShowcase: bool('show_results', true),
+        resultsHoldSeconds: num('results_hold', 40, 8, 120),
+        soundVolume: num('sound_volume', 0.7, 0, 1.0),
+        showPreviewBg: bool('show_bg', false)
+    };
+
+    const effects = new window.CelebrationCanvas(document.getElementById('confetti-canvas'));
+    const engine = new window.RateHiveOverlay(document.getElementById('rh-root'), effects, config);
+    window.rateHiveOverlay = engine;
+    window.celebrationCanvas = effects;
+
+    if (typeof engine.showStatusNotice !== 'function') {
+        engine.showStatusNotice = function (text) {
+            let el = document.getElementById('status-notice');
+            if (!text) {
+                if (el) el.remove();
+                return;
+            }
+            if (!el) {
+                el = document.createElement('div');
+                el.id = 'status-notice';
+                document.body.appendChild(el);
+            }
+            el.textContent = text;
+            requestAnimationFrame(() => el.classList.add('visible'));
+        };
+    }
+
+    if (config.previewMode) {
+        startSandbox(engine);
+    } else if (config.accessToken && window.TwitchPredictionsBridge) {
+        const bridge = new window.TwitchPredictionsBridge(engine, config);
+        window.predictionsBridge = bridge;
+        bridge.start();
+    } else {
+        const notice = document.createElement('div');
+        notice.id = 'status-notice';
+        notice.textContent = 'Open the dashboard and generate an overlay URL to go live.';
+        document.body.appendChild(notice);
+        requestAnimationFrame(() => notice.classList.add('visible'));
+    }
+
+    function startSandbox(overlay) {
+        const DEMO_BETTORS = [
+            { userName: 'StreamSage', userColor: '#ec008c' },
+            { userName: 'NeonSpark', userColor: '#00f0ff' },
+            { userName: 'CosmicCat', userColor: '#a855f7' },
+            { userName: 'PixelWizard', userColor: '#10b981' },
+            { userName: 'VelvetFox', userColor: '#f97316' },
+            { userName: 'StarlightGG', userColor: '#38bdf8' },
+            { userName: 'LunaWave', userColor: '#f43f5e' },
+            { userName: 'TurboKnight', userColor: '#facc15' }
+        ];
+
+        let demoPredictions = null;
+
+        function makeSample(count) {
+            const two = count === 2;
+            const outcomes = two
+                ? [
+                    { id: 'o-0', title: 'BELIEVERS', color: 'BLUE', channel_points: 18500, users: 14, resolvedColor: '#00f0ff', top_predictors: [{ user_id: 'u1', user_name: 'NeonSpark', channel_points_used: 9500 }] },
+                    { id: 'o-1', title: 'DOUBTERS', color: 'PINK', channel_points: 14200, users: 11, resolvedColor: '#ec008c', top_predictors: [{ user_id: 'u2', user_name: 'StreamSage', channel_points_used: 8000 }] }
+                ]
+                : [
+                    { id: 'o-0', title: '1st Place Clutch', color: 'BLUE', channel_points: 24500, users: 12, resolvedColor: '#ec008c', top_predictors: [{ user_id: 'u1', user_name: 'StreamSage', channel_points_used: 12000 }] },
+                    { id: 'o-1', title: 'Top 5 Finish', color: 'PINK', channel_points: 16800, users: 18, resolvedColor: '#00f0ff', top_predictors: [{ user_id: 'u2', user_name: 'NeonSpark', channel_points_used: 6500 }] },
+                    { id: 'o-2', title: 'Hilarious Throw', color: 'BLUE', channel_points: 9400, users: 9, resolvedColor: '#a855f7', top_predictors: [{ user_id: 'u3', user_name: 'CosmicCat', channel_points_used: 4800 }] },
+                    { id: 'o-3', title: 'Instant Respawn', color: 'PINK', channel_points: 4100, users: 5, resolvedColor: '#10b981', top_predictors: [{ user_id: 'u4', user_name: 'PixelWizard', channel_points_used: 2500 }] }
+                ];
+
+            return {
+                id: `demo-${Date.now()}`,
+                title: two ? 'Will the streamer beat the boss first try?' : 'How does this chaotic run end?',
+                status: 'ACTIVE',
+                durationSeconds: 120,
+                outcomes
+            };
+        }
+
+        function placeBet(whale) {
+            if (!demoPredictions || demoPredictions.status !== 'ACTIVE') {
+                demoPredictions = makeSample(4);
+                overlay.startPrediction(demoPredictions, { silent: true });
+            }
+
+            const index = Math.floor(Math.random() * demoPredictions.outcomes.length);
+            const outcome = demoPredictions.outcomes[index];
+            const bettor = DEMO_BETTORS[Math.floor(Math.random() * DEMO_BETTORS.length)];
+            const amount = whale
+                ? 15000 + Math.floor(Math.random() * 35000)
+                : 500 + Math.floor(Math.random() * 4500);
+
+            outcome.channel_points += amount;
+            outcome.users += 1;
+
+            const top = outcome.top_predictors[0];
+            if (!top || amount >= top.channel_points_used) {
+                outcome.top_predictors.unshift({
+                    user_id: `demo-${bettor.userName}`,
+                    user_name: bettor.userName,
+                    channel_points_used: amount
+                });
+                outcome.top_predictors = outcome.top_predictors.slice(0, 5);
+                outcome.resolvedColor = bettor.userColor;
+            }
+
+            overlay.updateProgress(demoPredictions);
+            overlay.spawnBetPopup({
+                userName: bettor.userName,
+                userColor: bettor.userColor,
+                avatarUrl: '',
+                amount,
+                isAddition: false,
+                outcomeId: outcome.id,
+                outcomeTitle: outcome.title
+            });
+        }
+
+        demoPredictions = makeSample(4);
+        overlay.startPrediction(demoPredictions, { silent: true });
+
+        setTimeout(() => placeBet(false), 900);
+        setInterval(() => {
+            if (demoPredictions && demoPredictions.status === 'ACTIVE') placeBet(false);
+        }, 4200);
+
+        window.addEventListener('message', event => {
+            if (event.origin !== window.location.origin) return;
+            if (!event.data || typeof event.data !== 'object') return;
+            const type = event.data.type;
+
+            if (type === 'rh_config') {
+                overlay.updateConfig(event.data.config);
+                return;
+            }
+            if (type !== 'rh_action') return;
+
+            const action = event.data.action;
+            if (action === 'start_multi') {
+                demoPredictions = makeSample(4);
+                overlay.startPrediction(demoPredictions);
+            } else if (action === 'start_two') {
+                demoPredictions = makeSample(2);
+                overlay.startPrediction(demoPredictions);
+            } else if (action === 'bet') {
+                placeBet(false);
+            } else if (action === 'whale') {
+                placeBet(true);
+            } else if (action === 'lock') {
+                if (demoPredictions) {
+                    demoPredictions.status = 'LOCKED';
+                    overlay.lockPrediction(demoPredictions);
+                }
+            } else if (action === 'win') {
+                if (!demoPredictions) demoPredictions = makeSample(4);
+                const winner = demoPredictions.outcomes[0];
+                demoPredictions.status = 'RESOLVED';
+                demoPredictions.winning_outcome_id = winner.id;
+                winner.top_predictors = [
+                    { user_name: 'StreamSage', channel_points_used: 12000, channel_points_won: 31400 },
+                    { user_name: 'StarlightGG', channel_points_used: 6200, channel_points_won: 16200 },
+                    { user_name: 'LunaWave', channel_points_used: 3100, channel_points_won: 8100 }
+                ];
+                overlay.endPrediction(demoPredictions);
+            } else if (action === 'refund') {
+                if (!demoPredictions) demoPredictions = makeSample(4);
+                demoPredictions.status = 'CANCELED';
+                overlay.endPrediction(demoPredictions);
+            } else if (action === 'clear') {
+                demoPredictions = null;
+                overlay.clearAll();
+            }
+        });
+    }
+})();

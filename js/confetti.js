@@ -2,7 +2,7 @@
 (function (global) {
     'use strict';
 
-    const COUNTS = { subtle: 45, balanced: 90, party: 150 };
+    const COUNTS = { subtle: 35, balanced: 80, party: 120 };
 
     class CelebrationCanvas {
         constructor(canvas) {
@@ -47,7 +47,7 @@
                 ? bounds
                 : { left: 0, top: 0, width: this.width, height: this.height * 0.5 };
             const count = this.countFor(intensity);
-            const palette = [color, '#ec4899', '#38bdf8', '#a855f7', '#facc15', '#10b981', '#ffffff'];
+            const palette = [color, color, color, '#ffffff', '#facc15'];
             for (let i = 0; i < count; i++) {
                 const angle = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.4;
                 const speed = (3 + Math.random() * 7) * (0.7 + energy * 0.6);
@@ -62,7 +62,7 @@
                     spin: (Math.random() - 0.5) * 0.3,
                     rotation: Math.random() * Math.PI,
                     color: palette[Math.floor(Math.random() * palette.length)],
-                    shape: Math.random() < 0.28 ? 'star' : (Math.random() < 0.5 ? 'ribbon' : 'disc'),
+                    shape: Math.random() < 0.15 ? 'star' : (Math.random() < 0.5 ? 'ribbon' : 'disc'),
                     life: 0,
                     maxLife: 110 + Math.random() * 90
                 });

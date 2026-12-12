@@ -37,7 +37,7 @@
         cornerRadius: 14,
         cornerStyle: 'signature',
         barOpacity: 0.94,
-        glassBlur: 14,
+        glassBlur: 8,
         glowIntensity: 1.0,
         colorMode: 'predictor',
         showPercentages: true,
@@ -228,7 +228,7 @@
 
         isDisplayable(prediction) {
             if (!prediction || !Array.isArray(prediction.outcomes)) return false;
-            return prediction.outcomes.length > 2 || this.config.includeTwoOptions;
+            return prediction.outcomes.length > 2 || this.config.includeTwoOptions || prediction.id === this._forcedPredictionId;
         }
 
         normalize(input) {
@@ -281,8 +281,40 @@
             return id;
         }
 
-        playSound() {
-            /* Audio is optional and no audio assets ship with this build. */
+        playSound(kind) {
+            const volume = Math.min(1, Math.max(0, Number(this.config.soundVolume) || 0));
+            if (!volume) return;
+            try {
+                const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+                if (!AudioContextCtor) return;
+                if (!this._audioContext) this._audioContext = new AudioContextCtor();
+                const ctx = this._audioContext;
+                if (ctx.state === 'suspended') ctx.resume().catch(() => { /* ignored */ });
+
+                const cues = {
+                    start: { type: 'triangle', notes: [[523.25, 0], [659.25, 0.09], [783.99, 0.18]] },
+                    locked: { type: 'square', notes: [[392.0, 0], [329.63, 0.12]] },
+                    paid: { type: 'triangle', notes: [[523.25, 0], [659.25, 0.1], [783.99, 0.2], [1046.5, 0.3]] },
+                    refunded: { type: 'sine', notes: [[392.0, 0], [311.13, 0.14]] }
+                };
+                const cue = cues[kind] || cues.start;
+                const now = ctx.currentTime;
+                cue.notes.forEach(([frequency, offset]) => {
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    const at = now + offset;
+                    osc.type = cue.type;
+                    osc.frequency.value = frequency;
+                    gain.gain.setValueAtTime(volume * 0.18, at);
+                    gain.gain.exponentialRampToValueAtTime(0.001, at + 0.22);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start(at);
+                    osc.stop(at + 0.24);
+                });
+            } catch (_) {
+                /* Audio is best-effort (autoplay policies vary, e.g. in OBS). */
+            }
         }
 
         startPrediction(input, options) {
@@ -295,8 +327,12 @@
             this.previewHint.classList.add('hidden');
 
             this.prediction = this.normalize(input);
+            // Sandbox test buttons can force-display a 2-option prediction
+            // (opts.force) even when the setting excludes them; track its id
+            // so progress/lock/end updates for it are not filtered out.
+            this._forcedPredictionId = opts.force ? this.prediction.id : null;
 
-            if (!this.isDisplayable(this.prediction)) {
+            if (!opts.force && !this.isDisplayable(this.prediction)) {
                 this.hideNow();
                 if (this.config.previewMode) {
                     this.previewHint.textContent = '2-option prediction skipped (enable "Include 2-Option Predictions" in Settings to display)';
@@ -375,7 +411,7 @@
             if (status === 'CANCELED') {
                 this.setStatus('CANCELED');
                 this.setTimer('REFUNDED', 'canceled');
-                this.playSound('ended');
+                this.playSound('refunded');
                 this.showStamp('REFUNDED!', 'refunded', 3600);
                 this.later(() => this.fadeOut(), 9000);
                 return;
@@ -384,7 +420,7 @@
             this.setStatus('RESOLVED');
             this.setTimer('PAID', 'resolved');
             this.bars.classList.add('is-resolved');
-            this.playSound('ended');
+            this.playSound('paid');
             this.showStamp('PAID!', 'paid', 3400);
 
             const winner = merged.outcomes.find(outcome => outcome.id === merged.winning_outcome_id);
@@ -556,7 +592,7 @@
         animateNumber(outcomeId, el, from, to) {
             if (this.numberFrames.has(outcomeId)) cancelAnimationFrame(this.numberFrames.get(outcomeId));
             const start = performance.now();
-            const duration = 650;
+            const duration = 550;
 
             const step = now => {
                 const t = Math.min(1, (now - start) / duration);

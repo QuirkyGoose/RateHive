@@ -55,7 +55,7 @@
         corner_radius: '14',
         color_mode: 'predictor',
         bar_opacity: '0.94',
-        glass_blur: '14',
+        glass_blur: '8',
         glow_intensity: '1.0',
 
         enable_popups: 'true',
@@ -105,12 +105,25 @@
                         'Authorization': `Bearer ${accessToken}`
                     }
                 })
-                    .then(r => r.json())
+                    .then(r => {
+                        if (!r.ok) throw Object.assign(new Error(`HTTP ${r.status}`), { status: r.status });
+                        return r.json();
+                    })
                     .then(data => {
                         const user = data && data.data && data.data[0];
                         if (user && nameEl) nameEl.textContent = user.display_name || user.login || 'Connected Channel';
                     })
-                    .catch(() => { /* keep demo label */ });
+                    .catch(err => {
+                        if (err && (err.status === 401 || err.status === 403)) {
+                            // Token expired/revoked: fall back to the login panel
+                            // instead of masquerading as a demo session.
+                            accessToken = '';
+                            dashboardPanel.classList.add('hidden');
+                            loginPanel.classList.remove('hidden');
+                            window.scrollTo(0, 0);
+                        }
+                        /* other failures (e.g. offline): keep demo label */
+                    });
             }
 
             generateUrl();
@@ -228,7 +241,7 @@
                 cornerRadius: parseInt(value('corner_radius'), 10) || 14,
                 colorMode: value('color_mode'),
                 barOpacity: parseFloat(value('bar_opacity')) || 0.94,
-                glassBlur: parseInt(value('glass_blur'), 10) || 14,
+                glassBlur: parseInt(value('glass_blur'), 10) || 8,
                 glowIntensity: parseFloat(value('glow_intensity')) || 1.0,
 
                 enableBetPopups: value('enable_popups') === 'true',

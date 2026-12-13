@@ -1,9 +1,10 @@
 @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap');
 
 :root {
-    --bg-dark: #080911;
-    --panel-bg: rgba(16, 17, 31, 0.95);
-    --panel-border: rgba(255, 255, 255, 0.09);
+    --bg-dark: #0b0d12;
+    --panel-bg: rgba(10, 12, 16, 0.42);
+    --panel-border: rgba(255, 255, 255, 0.16);
+    --dash-env-opacity: 0.34;
     --text-main: #f1f5f9;
     --text-muted: #94a3b8;
     --accent: #ec4899;
@@ -13,6 +14,8 @@
     --twitch-hover: #772ce8;
     --shadow-glow: rgba(236, 72, 153, 0.1);
     --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    /* Same generated spring as the overlay (ζ=0.75, ~2.8% overshoot). */
+    --spring-soft: linear(0, 0.0805 5%, 0.2547 10%, 0.4513 15%, 0.6308 20%, 0.7757 25%, 0.882 30%, 0.9531 35%, 0.9962 40%, 1.0186 45%, 1.0274 50%, 1.0279 55%, 1.0241 60%, 1.0187 65%, 1.0132 70%, 1.0085 75%, 1.0049 80%, 1.0023 85%, 1.0007 90%, 0.9998 95%, 1 100%);
 }
 
 * {
@@ -24,11 +27,6 @@
 
 body {
     background-color: var(--bg-dark);
-    background-image:
-        radial-gradient(at 12% 10%, rgba(236, 72, 153, 0.09) 0, transparent 48%),
-        radial-gradient(at 88% 14%, rgba(139, 92, 246, 0.1) 0, transparent 50%),
-        radial-gradient(at 50% 95%, rgba(56, 189, 248, 0.07) 0, transparent 55%);
-    background-attachment: fixed;
     color: var(--text-main);
     min-height: 100vh;
     display: flex;
@@ -37,17 +35,66 @@ body {
     padding: 2rem 1.25rem 4rem;
 }
 
+/* Self-lit environment: the dashboard owns its backdrop light. */
+.dash-env {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 0;
+}
+
+.dash-blob {
+    position: absolute;
+    width: 560px;
+    height: 560px;
+    border-radius: 50%;
+    opacity: var(--dash-env-opacity);
+    animation: rh-dash-drift 26s ease-in-out infinite alternate;
+    will-change: transform;
+}
+
+.dash-blob.b1 { top: -12%; left: 6%; background: radial-gradient(circle, rgba(236, 72, 153, 0.55) 0%, transparent 68%); }
+.dash-blob.b2 { top: 18%; right: -8%; background: radial-gradient(circle, rgba(139, 92, 246, 0.5) 0%, transparent 68%); animation-duration: 22s; }
+.dash-blob.b3 { bottom: -14%; left: 36%; background: radial-gradient(circle, rgba(56, 189, 248, 0.42) 0%, transparent 68%); animation-duration: 30s; }
+
+@keyframes rh-dash-drift {
+    from { transform: translate3d(-3%, -2%, 0) scale(1); }
+    to { transform: translate3d(5%, 4%, 0) scale(1.1); }
+}
+
+body[data-glass="luminous"] { --dash-env-opacity: 0.5; }
+body[data-glass="smoked"] { --dash-env-opacity: 0.32; }
+body[data-glass="edge"] { --dash-env-opacity: 0.42; }
+
+body[data-glass="edge"] .glass-panel {
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.55),
+        inset 0 -20px 34px rgba(0, 0, 0, 0.3),
+        0 24px 64px rgba(0, 0, 0, 0.5);
+}
+
 .container {
+    position: relative;
+    z-index: 1;
     width: 100%;
     max-width: 1120px;
 }
 
+/* Liquid glass panel: blur/saturate over the env layer, specular rim,
+   dim bottom inner shadow, grain, soft outer shadow. */
 .glass-panel {
-    background: var(--panel-bg);
+    background-color: var(--panel-bg);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    backdrop-filter: blur(28px) saturate(1.6);
+    -webkit-backdrop-filter: blur(28px) saturate(1.6);
     border: 1px solid var(--panel-border);
-    border-radius: 20px;
+    border-radius: 26px;
     padding: 2.5rem;
-    box-shadow: 0 18px 44px -18px rgba(0, 0, 0, 0.65);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.38),
+        inset 0 -20px 34px rgba(0, 0, 0, 0.28),
+        0 24px 64px rgba(0, 0, 0, 0.45);
     animation: rh-panel-in 0.45s var(--ease-out) both;
 }
 
@@ -136,7 +183,7 @@ p {
     padding: 0.92rem 1.5rem;
     font-size: 1.02rem;
     font-weight: 600;
-    border-radius: 12px;
+    border-radius: 999px;
     text-decoration: none;
     transition: background-color 0.18s ease, border-color 0.18s ease;
     border: none;
@@ -184,9 +231,12 @@ p {
 
 /* Preview sandbox card */
 .preview-card {
-    background: rgba(5, 6, 14, 0.72);
-    border: 1px solid rgba(255, 255, 255, 0.11);
-    border-radius: 16px;
+    background: rgba(10, 12, 16, 0.5);
+    backdrop-filter: blur(20px) saturate(1.5);
+    -webkit-backdrop-filter: blur(20px) saturate(1.5);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 20px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 16px 40px rgba(0, 0, 0, 0.4);
     padding: 1.25rem;
     margin-bottom: 2.25rem;
 }
@@ -323,9 +373,12 @@ p {
     display: flex;
     flex-direction: column;
     gap: 0.35rem;
-    background: rgba(255, 255, 255, 0.025);
-    border: 1px solid rgba(255, 255, 255, 0.06);
-    border-radius: 14px;
+    background: rgba(10, 12, 16, 0.48);
+    backdrop-filter: blur(16px) saturate(1.4);
+    -webkit-backdrop-filter: blur(16px) saturate(1.4);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 18px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
     padding: 0.95rem 1.05rem;
 }
 
@@ -361,8 +414,9 @@ input[type="number"],
 input[type="text"],
 select {
     width: 100%;
-    background: rgba(0, 0, 0, 0.34);
-    border: 1px solid rgba(255, 255, 255, 0.13);
+    background: rgba(10, 12, 16, 0.62);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
     color: #ffffff;
     padding: 0.72rem 0.95rem;
     border-radius: 10px;
@@ -435,6 +489,70 @@ select:focus {
     border-color: rgba(255, 255, 255, 0.14);
 }
 
+/* Toggle switch — knob pops on the shared soft spring. */
+.setting-group label.switch-row {
+    justify-content: flex-start;
+    font-weight: 500;
+    cursor: pointer;
+    margin-top: 0.3rem;
+}
+
+.switch {
+    position: absolute;
+    opacity: 0;
+    width: 0;
+    height: 0;
+}
+
+.switch-track {
+    position: relative;
+    width: 52px;
+    height: 30px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    flex-shrink: 0;
+    transition: background-color 0.25s ease, border-color 0.25s ease;
+}
+
+.switch-knob {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #f1f5f9;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+    transition: transform 0.55s var(--spring-soft);
+}
+
+.switch:checked + .switch-track {
+    background: var(--accent);
+    border-color: var(--accent);
+}
+
+.switch:checked + .switch-track .switch-knob {
+    transform: translateX(22px);
+}
+
+.switch:focus-visible + .switch-track {
+    outline: 2px solid rgba(236, 72, 153, 0.7);
+    outline-offset: 2px;
+}
+
+.switch-state {
+    font-size: 0.9rem;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+select:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
 select {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%2394a3b8'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'%3E%3C/path%3E%3C/svg%3E");
     background-repeat: no-repeat;
@@ -450,10 +568,13 @@ select option {
 
 /* OBS URL */
 .url-section {
-    background: rgba(0, 0, 0, 0.42);
-    border-radius: 16px;
+    background: rgba(10, 12, 16, 0.55);
+    backdrop-filter: blur(20px) saturate(1.5);
+    -webkit-backdrop-filter: blur(20px) saturate(1.5);
+    border-radius: 20px;
     padding: 1.65rem;
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
     margin-top: 1rem;
 }
 
@@ -474,7 +595,7 @@ select option {
     background-color: #db2777;
     border: none;
     padding: 0 1.65rem;
-    border-radius: 10px;
+    border-radius: 999px;
     font-weight: 700;
     font-size: 0.98rem;
     cursor: pointer;
@@ -491,6 +612,21 @@ select option {
     margin-top: 2rem;
     font-size: 0.88rem;
     color: var(--text-muted);
+}
+
+/* Credit links sit inside muted prose, so they carry their own colour rather
+   than inheriting the browser default blue against a dark panel. */
+.footer-note a {
+    color: #f9a8d4;
+    text-decoration: none;
+    border-bottom: 1px solid rgba(249, 168, 212, 0.35);
+    transition: color 0.18s ease, border-color 0.18s ease;
+}
+
+.footer-note a:hover,
+.footer-note a:focus-visible {
+    color: #fbcfe8;
+    border-bottom-color: currentColor;
 }
 
 html {
@@ -532,6 +668,183 @@ html {
     .btn-copy {
         padding: 0.85rem;
     }
+}
+
+/* Pointer-following specular — dashboard/preview only, never in OBS. */
+.glass-panel,
+.preview-card,
+.setting-group {
+    position: relative;
+}
+
+.glass-panel::before,
+.preview-card::before,
+.setting-group::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: radial-gradient(420px circle at var(--px, 50%) var(--py, 50%), rgba(255, 255, 255, 0.09), transparent 45%);
+    opacity: 0;
+    transition: opacity 0.3s ease;
+    pointer-events: none;
+    z-index: 1;
+}
+
+.glass-panel:hover::before,
+.preview-card:hover::before,
+.setting-group:hover::before {
+    opacity: 1;
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+    .glass-panel { background-color: rgba(13, 15, 22, 0.92); }
+    .preview-card,
+    .setting-group,
+    .url-section { background-color: rgba(13, 15, 22, 0.94); }
+}
+
+/* ==========================================================================
+   Engine Status
+   --------------------------------------------------------------------------
+   A quiet readout for the two rendering engines. Green means the engine's
+   stylesheet (and, for Laminar, its JS module) actually loaded in the preview
+   frame - so a half-copied deploy shows up here instead of as a silently
+   flat-looking overlay mid-stream.
+   ========================================================================== */
+.engine-status {
+    background:
+        linear-gradient(180deg, rgba(52, 211, 153, 0.06), transparent 68%),
+        rgba(10, 12, 16, 0.48);
+    backdrop-filter: blur(16px) saturate(1.4);
+    -webkit-backdrop-filter: blur(16px) saturate(1.4);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 18px;
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.16),
+        0 0 34px -18px rgba(52, 211, 153, 0.5);
+    padding: 0.9rem 1.05rem 1rem;
+    margin-bottom: 1.75rem;
+}
+
+.engine-status-head {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding-bottom: 0.7rem;
+    margin-bottom: 0.7rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.engine-status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #34d399;
+    box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.14), 0 0 12px rgba(52, 211, 153, 0.75);
+    animation: engine-breathe 3.4s ease-in-out infinite;
+}
+
+.engine-status-title {
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 1.3px;
+    text-transform: uppercase;
+    color: #a7f3d0;
+}
+
+.engine-status-badge {
+    margin-left: auto;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    color: #6ee7b7;
+    background: rgba(52, 211, 153, 0.1);
+    border: 1px solid rgba(52, 211, 153, 0.28);
+    border-radius: 999px;
+    padding: 0.16rem 0.55rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.engine-status-rows {
+    display: grid;
+    gap: 0.5rem;
+}
+
+.engine-status-row {
+    display: grid;
+    grid-template-columns: auto auto 1fr auto;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 0.86rem;
+}
+
+.engine-pip {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #34d399;
+    box-shadow: 0 0 8px rgba(52, 211, 153, 0.9);
+}
+
+.engine-name {
+    font-weight: 700;
+    color: var(--text-main);
+    letter-spacing: 0.2px;
+}
+
+.engine-role {
+    color: var(--text-muted);
+    font-size: 0.78rem;
+}
+
+.engine-tag {
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.7px;
+    text-transform: uppercase;
+    color: #6ee7b7;
+    background: rgba(52, 211, 153, 0.1);
+    border: 1px solid rgba(52, 211, 153, 0.24);
+    border-radius: 999px;
+    padding: 0.12rem 0.5rem;
+    white-space: nowrap;
+}
+
+/* Degraded: the engine's assets never arrived. Amber, not red - the overlay
+   still runs, it just loses the missing half. */
+.engine-status-row.is-down .engine-pip {
+    background: #fbbf24;
+    box-shadow: 0 0 8px rgba(251, 191, 36, 0.85);
+}
+
+.engine-status-row.is-down .engine-tag {
+    color: #fcd34d;
+    background: rgba(251, 191, 36, 0.1);
+    border-color: rgba(251, 191, 36, 0.3);
+}
+
+.engine-status-row.is-down .engine-role {
+    color: #fcd34d;
+    opacity: 0.75;
+}
+
+.engine-status.is-degraded .engine-status-dot {
+    background: #fbbf24;
+    box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.14), 0 0 12px rgba(251, 191, 36, 0.7);
+}
+
+.engine-status.is-degraded .engine-status-badge {
+    color: #fcd34d;
+    background: rgba(251, 191, 36, 0.1);
+    border-color: rgba(251, 191, 36, 0.3);
+}
+
+@keyframes engine-breathe {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.45; }
 }
 
 @media (prefers-reduced-motion: reduce) {

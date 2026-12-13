@@ -4,7 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>RateHive - Stream Overlay</title>
+    <!-- Base structure first, then the two rendering engines, then the preset
+         layer last so it can override either engine. -->
     <link rel="stylesheet" href="css/overlay.css">
+    <link rel="stylesheet" href="css/luminous-engine.css">
+    <link rel="stylesheet" href="css/laminar-engine.css">
+    <link rel="stylesheet" href="css/presets.css">
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
 </head>
 <body>
@@ -12,6 +17,11 @@
     <div id="rh-root"></div>
 
     <script src="js/confetti.js"></script>
+    <!-- Laminar must load first: engine.js delegates all motion geometry,
+         filters and entry/exit choreography to it. Audio must load before it
+         too: engine.js owns no cue data, only the playSound(kind) call. -->
+    <script src="js/laminar-engine.js"></script>
+    <script src="js/audio.js"></script>
     <script src="js/engine.js"></script>
     <script src="js/twitch.js"></script>
     <script src="js/overlay.js"></script>

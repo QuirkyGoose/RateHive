@@ -1,0 +1,166 @@
+/* ==========================================================================
+   DESIGN PRESETS
+   --------------------------------------------------------------------------
+   A preset is a layer ABOVE both engines. It is the only sheet allowed to
+   override Luminous material or Laminar motion, and it must never be the only
+   place a value lives: delete this file and the overlay degrades to the
+   RateHive design, not to something unstyled.
+
+   It cannot be a bundle of dashboard settings, because the two designs differ
+   structurally rather than cosmetically:
+
+     RateHive   one glass panel around everything; fixed-width capsules; the
+                level is a fill inside the capsule; liquid surface; haze.
+     Classic    no panel at all; every capsule is its own piece of glass; the
+                level is the capsule's own WIDTH; flat fill; no haze, no grain.
+
+   Selected by #rh-root[data-preset="classic"]. Absent means RateHive, so a
+   missing attribute can never leave the overlay half-styled.
+   ========================================================================== */
+
+/* ---- 1. The panel dissolves ---------------------------------------------
+   The original had no surrounding glass. The stage becomes a bare layout box
+   so the capsules can be the material. */
+#rh-root[data-preset="classic"] .rh-stage {
+    padding: 0;
+    background: none;
+    background-image: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+/* The grain existed to hide banding in the panel's own gradient. No panel,
+   nothing to hide. */
+#rh-root[data-preset="classic"] .rh-stage::after {
+    display: none;
+}
+
+/* No environment haze: the original had no light pooling behind the rows. */
+#rh-root[data-preset="classic"] .rh-env {
+    display: none;
+}
+
+/* ---- 2. The level is the capsule's width --------------------------------
+   --rh-weight-k is written once per render on .rh-bars (outcome count * 1.45),
+   so the proportional width needs no per-bar JavaScript. The 0.35 floor keeps
+   the smallest option from collapsing to nothing at 1%, which is what the
+   original's weight formula did. */
+#rh-root[data-preset="classic"] .rh-bars {
+    --rh-weight-k: 5.8;
+}
+
+#rh-root[data-preset="classic"] .rh-bar {
+    background: rgba(15, 17, 29, 0.72);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: var(--rh-radius);
+    box-shadow:
+        0 8px 22px rgba(0, 0, 0, 0.35),
+        inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    /* Same mechanism as the original: `flex: 1 1 auto` (basis auto), so each
+       capsule starts at its own text width and the leftover space is shared by
+       share. `flex-basis: 0` would be more strictly proportional, but v2's
+       chips and titles are intrinsically wider than v1's, so a zero basis
+       pushes the smaller options straight onto their min-content floor and the
+       row collapses into one large capsule plus three equal ones. Keeping
+       `auto` preserves the original's even ramp instead. */
+    flex-grow: calc(0.35 + var(--fill-ratio, 0) * var(--rh-weight-k));
+    transition:
+        flex-grow var(--dur-slow) cubic-bezier(0.22, 1, 0.36, 1),
+        opacity calc(var(--dur-base) * 1.08) var(--spring-soft),
+        transform var(--dur-micro) cubic-bezier(0.22, 1, 0.36, 1),
+        border-color calc(var(--dur-base) * 1.08) ease,
+        filter calc(var(--dur-base) * 1.08) ease,
+        box-shadow var(--dur-micro) ease;
+}
+
+/* ---- 3. Full-bleed fill -------------------------------------------------
+   In this design the colour fills the whole capsule and the capsule's width
+   carries the number, so there is no fill level to animate. */
+#rh-root[data-preset="classic"] .rh-bar-fill {
+    inset: 0;
+    width: 100%;
+    transform: none;
+    border-radius: 0;
+    opacity: var(--rh-bar-opacity);
+    /* The liquid path clips the fill to the level and rounds the leading edge.
+       Here the level lives in the capsule's width, so the fill must not be
+       clipped as well or the two encodings would disagree. */
+    clip-path: none;
+    /* Restated because the liquid path sets `background: none` and expects the
+       fluid body to paint instead. Classic has no fluid. */
+    background: linear-gradient(180deg,
+        var(--bar-color-light, var(--bar-color, #ec4899)) 0%,
+        var(--bar-color, #ec4899) 45%,
+        var(--bar-color-dark, #9d174d) 100%);
+    transition: background var(--dur-micro) ease, opacity var(--dur-quick) ease;
+}
+
+/* Classic is a flat design, so it never runs the liquid stack - even if the
+   toggle is on. The fluid body is seated below the wave surface, so leaving it
+   in place paints a dark band across the top of a capsule that has no surface
+   to justify it, and there is no fill level here for it to slosh against. */
+#rh-root[data-preset="classic"] .rh-liquid-goo,
+#rh-root[data-preset="classic"] .rh-liquid-sheen,
+#rh-root[data-preset="classic"] .rh-liquid-surface,
+#rh-root[data-preset="classic"] .rh-liquid-bubbles {
+    display: none;
+}
+
+/* ---- 4. The header becomes its own capsule ----------------------------- */
+#rh-root[data-preset="classic"] .rh-header {
+    padding: 10px 16px;
+    background: rgba(12, 13, 24, 0.92);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: var(--rh-radius);
+    box-shadow:
+        0 8px 22px rgba(0, 0, 0, 0.35),
+        inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+/* ---- 5. Chips and timer read against the saturated fill ----------------- */
+#rh-root[data-preset="classic"] .rh-outcome-pct,
+#rh-root[data-preset="classic"] .rh-outcome-users {
+    padding: 2px 7px;
+    background: rgba(0, 0, 0, 0.38);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow: none;
+}
+
+#rh-root[data-preset="classic"] .rh-timer-pill,
+#rh-root[data-preset="classic"] .rh-floating-timer {
+    background: rgba(15, 23, 42, 0.85);
+    border-color: rgba(255, 255, 255, 0.18);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+
+/* ---- 6. Resolution ------------------------------------------------------
+   The original winner got a gold rim, an outer bloom and a 2px lift - no
+   scale pop, no glow layer. The bloom has to live in box-shadow because a
+   child cannot paint outside the capsule's `overflow: hidden`, which is why
+   this is the one place box-shadow is animated: it is a single one-shot on
+   resolution, exactly as the original did it. */
+#rh-root[data-preset="classic"] .rh-bar-glow {
+    display: none;
+}
+
+#rh-root[data-preset="classic"] .rh-bar.is-winner {
+    border-color: rgba(250, 204, 21, 0.75);
+    box-shadow:
+        0 6px 18px rgba(0, 0, 0, 0.35),
+        0 0 calc(16px * var(--rh-glow)) rgba(250, 204, 21, 0.25),
+        inset 0 1px 0 rgba(255, 255, 255, 0.15);
+    transform: translateY(-2px);
+    animation: none;
+}
+
+/* Losers dim in place; they do not shrink. */
+#rh-root[data-preset="classic"] .rh-bar.is-loser {
+    transform: none;
+}

@@ -65,12 +65,31 @@
         max_popups: '4',
         min_bet_popup: '0',
 
+        glass_material: 'smoked',
+        glass_tint: '0',
+        rim_brightness: '1',
+        enable_light_pulses: 'true',
+        enable_transitions: 'true',
+        transition_style: 'slide-up',
+        enable_liquid: 'true',
+        spring_intensity: 'balanced',
+        motion_tempo: '1',
+        design_preset: 'ratehive',
+        compact_mode: 'false',
+        backdrop_frost: '0',
+        enable_live_alert: 'true',
+
         confetti_mode: 'both',
         confetti_intensity: 'balanced',
         show_results: 'true',
         results_hold: '40',
         sound_volume: '0.7',
-        show_bg: 'false'
+        sound_start: 'sample',
+        sound_locked: 'synth',
+        sound_paid: 'synth',
+        sound_refunded: 'synth',
+        sound_level: '1',
+        show_bg: 'gameplay'
     };
 
     document.addEventListener('DOMContentLoaded', () => {
@@ -91,7 +110,10 @@
             dashboardPanel.classList.remove('hidden');
 
             if (dashboardFrame) {
-                dashboardFrame.src = 'overlay.html?preview=true&show_bg=true';
+                dashboardFrame.src = 'overlay.html?preview=true&bg_mode=gameplay&show_bg=true';
+                // Not {once}: the probe ignores about:blank and re-runs on every
+                // real navigation, so a reload cannot leave a stale verdict.
+                dashboardFrame.addEventListener('load', probeEngines);
                 dashboardFrame.addEventListener('load', () => syncDashboard(), { once: true });
             }
 
@@ -149,8 +171,53 @@
             }
         }
 
+        // A preset is a starting point, not a lock. It seeds the controls and
+        // then gets out of the way - every value below stays editable, and
+        // nothing is read back from the preset once chosen.
+        const DESIGN_PRESETS = {
+            ratehive: {
+                enable_liquid: 'true',
+                enable_light_pulses: 'true',
+                rim_brightness: '1',
+                glass_tint: '0',
+                glass_material: 'smoked',
+                enable_transitions: 'true',
+                transition_style: 'slide-up',
+                motion_tempo: '1',
+                spring_intensity: 'balanced'
+            },
+            // The original: no panel, per-capsule glass, width-proportional
+            // capsules. Its material is flat, so the liquid and the light
+            // pulses are off - the haze layer is hidden by the preset sheet.
+            classic: {
+                enable_liquid: 'false',
+                enable_light_pulses: 'false',
+                rim_brightness: '1',
+                glass_tint: '0',
+                glass_material: 'smoked',
+                enable_transitions: 'true',
+                transition_style: 'classic-rise',
+                motion_tempo: '1',
+                spring_intensity: 'balanced'
+            }
+        };
+
+        function applyDesignPreset(name) {
+            const preset = DESIGN_PRESETS[name];
+            if (!preset) return;
+            Object.entries(preset).forEach(([id, val]) => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                if (el.type === 'checkbox') el.checked = val === 'true';
+                else el.value = val;
+            });
+        }
+
         document.querySelectorAll('#settings-form input, #settings-form select').forEach(input => {
             const onChange = () => {
+                // Seed the dependent dials before anything reads them, so the
+                // readouts, the saved state and the preview all agree.
+                if (input.id === 'design_preset') applyDesignPreset(input.value);
                 updateReadouts();
                 saveSettings();
                 syncDashboard();
@@ -164,7 +231,9 @@
             resetButton.addEventListener('click', () => {
                 Object.entries(DEFAULTS).forEach(([id, value]) => {
                     const el = document.getElementById(id);
-                    if (el) el.value = value;
+                    if (!el) return;
+                    if (el.type === 'checkbox') el.checked = value === 'true';
+                    else el.value = value;
                 });
                 updateReadouts();
                 saveSettings();
@@ -202,12 +271,31 @@
             });
         });
 
+        // Pointer-following specular for dashboard panels only (rAF-throttled).
+        // Deliberately NOT in the overlay engine — OBS gets no pointer logic.
+        let specRaf = 0;
+        document.addEventListener('pointermove', event => {
+            if (specRaf) return;
+            const x = event.clientX;
+            const y = event.clientY;
+            const target = event.target;
+            specRaf = requestAnimationFrame(() => {
+                specRaf = 0;
+                const el = target && target.closest ? target.closest('.glass-panel, .preview-card, .setting-group') : null;
+                if (!el) return;
+                const rect = el.getBoundingClientRect();
+                if (!rect.width || !rect.height) return;
+                el.style.setProperty('--px', `${((x - rect.left) / rect.width) * 100}%`);
+                el.style.setProperty('--py', `${((y - rect.top) / rect.height) * 100}%`);
+            });
+        });
+
         if (loginFrame) {
             loginFrame.addEventListener('load', () => {
                 if (!loginFrame.contentWindow) return;
                 loginFrame.contentWindow.postMessage({
                     type: 'rh_config',
-                    config: Object.assign(readConfig(), { showPreviewBg: true })
+                    config: Object.assign(readConfig(), { showPreviewBg: true, showBgMode: 'gameplay', bgMode: 'gameplay' })
                 }, window.location.origin);
             });
         }
@@ -256,7 +344,27 @@
                 showResultsShowcase: value('show_results') === 'true',
                 resultsHoldSeconds: parseInt(value('results_hold'), 10) || 40,
                 soundVolume: parseFloat(value('sound_volume')) || 0,
-                showPreviewBg: value('show_bg') === 'true'
+                soundStart: value('sound_start'),
+                soundLocked: value('sound_locked'),
+                soundPaid: value('sound_paid'),
+                soundRefunded: value('sound_refunded'),
+                soundLevel: parseFloat(value('sound_level')) || 1,
+                glassMaterial: value('glass_material'),
+                glassTint: parseFloat(value('glass_tint')) || 0,
+                rimBrightness: parseFloat(value('rim_brightness')) || 1,
+                enableLightPulses: (() => { const t = document.getElementById('enable_light_pulses'); return t ? t.checked : DEFAULTS.enable_light_pulses === 'true'; })(),
+                enableTransitions: (() => { const t = document.getElementById('enable_transitions'); return t ? t.checked : DEFAULTS.enable_transitions === 'true'; })(),
+                transitionStyle: value('transition_style'),
+                enableLiquid: (() => { const t = document.getElementById('enable_liquid'); return t ? t.checked : DEFAULTS.enable_liquid === 'true'; })(),
+                springIntensity: value('spring_intensity'),
+                motionTempo: parseFloat(value('motion_tempo')) || 1,
+                designPreset: value('design_preset'),
+                compactMode: (() => { const t = document.getElementById('compact_mode'); return t ? t.checked : false; })(),
+                backdropFrost: (parseFloat(value('backdrop_frost')) || 0) / 100,
+                enableLiveAlert: (() => { const t = document.getElementById('enable_live_alert'); return t ? t.checked : true; })(),
+                showBgMode: value('show_bg'),
+                bgMode: value('show_bg'),
+                showPreviewBg: value('show_bg') !== 'false'
             };
         }
 
@@ -265,11 +373,90 @@
             dashboardFrame.contentWindow.postMessage({ type: 'rh_config', config: readConfig() }, window.location.origin);
         }
 
+        // Engine Status is a readout, not decoration: it inspects the preview
+        // frame for each engine's assets, so a half-copied deploy shows up here
+        // instead of as a silently flat-looking overlay mid-stream. If the
+        // frame cannot be inspected (file:// makes it opaque) the rows keep
+        // their optimistic default rather than crying wolf.
+        function probeEngines() {
+            const panel = document.getElementById('engine_status');
+            const badge = document.getElementById('engine_status_badge');
+            const rows = Array.prototype.slice.call(document.querySelectorAll('.engine-status-row'));
+            if (!rows.length) return;
+
+            let win = null;
+            let doc = null;
+            try {
+                win = dashboardFrame && dashboardFrame.contentWindow;
+                doc = win && win.document;
+                // about:blank has a document but no overlay in it yet.
+                if (doc && !doc.querySelector('#rh-root')) doc = null;
+            } catch (error) {
+                return;
+            }
+            if (!doc) return;
+
+            let active = 0;
+            rows.forEach(row => {
+                const engine = row.getAttribute('data-engine');
+                let ok;
+                try {
+                    if (engine === 'luminous') {
+                        // --rim-brightness is declared only by luminous-engine.css.
+                        const dial = win.getComputedStyle(doc.documentElement).getPropertyValue('--rim-brightness');
+                        ok = Boolean(dial && dial.trim());
+                    } else if (engine === 'laminar') {
+                        ok = Boolean(win.RateHiveLaminar);
+                    }
+                } catch (error) {
+                    return;
+                }
+                if (typeof ok !== 'boolean') return;
+                row.classList.toggle('is-down', !ok);
+                const tag = row.querySelector('.engine-tag');
+                if (tag) tag.textContent = ok ? 'Active' : 'Offline';
+                if (ok) active += 1;
+            });
+
+            if (panel) panel.classList.toggle('is-degraded', active < rows.length);
+            if (badge) badge.textContent = `${active} / ${rows.length} Active`;
+        }
+
         function updateReadouts() {
+            const glassEl = document.getElementById('glass_material');
+            if (glassEl) document.body.dataset.glass = glassEl.value || 'smoked';
+            const transEl = document.getElementById('enable_transitions');
+            const styleEl = document.getElementById('transition_style');
+            if (transEl && styleEl) styleEl.disabled = !transEl.checked;
+            const stateEl = document.getElementById('enable_transitions_state');
+            if (transEl && stateEl) stateEl.textContent = transEl.checked ? 'On' : 'Off';
+            const liquidEl = document.getElementById('enable_liquid');
+            const liquidStateEl = document.getElementById('enable_liquid_state');
+            if (liquidEl && liquidStateEl) liquidStateEl.textContent = liquidEl.checked ? 'On' : 'Off';
+            const pulseEl = document.getElementById('enable_light_pulses');
+            const pulseStateEl = document.getElementById('enable_light_pulses_state');
+            if (pulseEl && pulseStateEl) pulseStateEl.textContent = pulseEl.checked ? 'On' : 'Off';
+            const compactEl = document.getElementById('compact_mode');
+            const compactStateEl = document.getElementById('compact_mode_state');
+            if (compactEl && compactStateEl) compactStateEl.textContent = compactEl.checked ? 'On' : 'Off';
+            const alertEl = document.getElementById('enable_live_alert');
+            const alertStateEl = document.getElementById('enable_live_alert_state');
+            if (alertEl && alertStateEl) alertStateEl.textContent = alertEl.checked ? 'On' : 'Off';
             const set = (id, text) => {
                 const el = document.getElementById(id);
                 if (el) el.textContent = text;
             };
+            // Signed tint reads better as a direction than as a raw -1..1.
+            const tint = parseFloat(value('glass_tint')) || 0;
+            const tintPct = Math.round(Math.abs(tint) * 100);
+            set('val_glass_tint', tintPct === 0 ? 'Neutral' : `${tint < 0 ? 'Cool' : 'Warm'} ${tintPct}%`);
+            set('val_rim_brightness', `${(parseFloat(value('rim_brightness')) || 1).toFixed(2)}x`);
+            // Tempo reads better as a named band than as a raw multiplier.
+            const tempo = parseFloat(value('motion_tempo')) || 1;
+            const tempoPct = Math.round((tempo - 1) * 100);
+            set('val_motion_tempo', tempoPct === 0
+                ? 'Standard'
+                : `${tempo < 1 ? 'Brisk' : 'Languid'} ${Math.abs(tempoPct)}%`);
             set('val_overlay_width', `${value('overlay_width')}px`);
             set('val_scale', `${parseFloat(value('scale')).toFixed(2)}x`);
             set('val_bar_height', `${value('bar_height')}px`);
@@ -277,18 +464,20 @@
             set('val_font_size', `${value('font_size')}px`);
             set('val_corner_radius', `${value('corner_radius')}px`);
             set('val_bar_opacity', `${Math.round(parseFloat(value('bar_opacity')) * 100)}%`);
+            set('val_backdrop_frost', Number(value('backdrop_frost')) === 0 ? 'Off' : `${value('backdrop_frost')}%`);
             set('val_glass_blur', `${value('glass_blur')}px`);
             set('val_glow_intensity', `${parseFloat(value('glow_intensity')).toFixed(2)}x`);
             set('val_popup_duration', `${parseFloat(value('popup_duration')).toFixed(1)}s`);
             set('val_results_hold', `${value('results_hold')}s`);
             set('val_sound_volume', `${Math.round(parseFloat(value('sound_volume')) * 100)}%`);
+            set('val_sound_level', `${(parseFloat(value('sound_level')) || 1).toFixed(2)}x`);
         }
 
         function saveSettings() {
             try {
                 const data = {};
                 document.querySelectorAll('#settings-form input, #settings-form select').forEach(el => {
-                    data[el.id] = el.value;
+                    data[el.id] = el.type === 'checkbox' ? (el.checked ? 'true' : 'false') : el.value;
                 });
                 localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
             } catch (error) {
@@ -303,7 +492,9 @@
                 const saved = JSON.parse(raw);
                 Object.entries(saved).forEach(([id, stored]) => {
                     const el = document.getElementById(id);
-                    if (el) el.value = stored;
+                    if (!el) return;
+                    if (el.type === 'checkbox') el.checked = stored === 'true' || stored === true;
+                    else el.value = stored;
                 });
             } catch (error) {
                 /* Ignore malformed or unavailable storage. */
@@ -319,7 +510,7 @@
             params.append('access_token', accessToken);
             if (CLIENT_ID) params.append('client_id', CLIENT_ID);
             document.querySelectorAll('#settings-form input, #settings-form select').forEach(el => {
-                params.append(el.id, el.value);
+                params.append(el.id, el.type === 'checkbox' ? (el.checked ? 'true' : 'false') : el.value);
             });
             obsInput.value = `${base}?${params.toString()}`;
         }

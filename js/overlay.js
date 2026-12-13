@@ -62,6 +62,28 @@
         showResultsShowcase: bool('show_results', true),
         resultsHoldSeconds: num('results_hold', 40, 8, 120),
         soundVolume: num('sound_volume', 0.7, 0, 1.0),
+        soundStart: params.get('sound_start') || 'sample',
+        soundLocked: params.get('sound_locked') || 'synth',
+        soundPaid: params.get('sound_paid') || 'synth',
+        soundRefunded: params.get('sound_refunded') || 'synth',
+        soundLevel: num('sound_level', 1, 0, 2),
+        glassMaterial: params.get('glass_material') || 'smoked',
+        glassTint: num('glass_tint', 0, -1, 1),
+        rimBrightness: num('rim_brightness', 1, 0.4, 1.6),
+        enableLightPulses: bool('enable_light_pulses', true),
+        enableTransitions: bool('enable_transitions', true),
+        transitionStyle: params.get('transition_style') || 'slide-up',
+        enableLiquid: bool('enable_liquid', true),
+        springIntensity: params.get('spring_intensity') || 'balanced',
+        motionTempo: num('motion_tempo', 1, 0.6, 1.6),
+        designPreset: params.get('design_preset') || 'ratehive',
+        compactMode: bool('compact_mode', false),
+        // The dashboard slider is 0-100 (it reads as a percentage in the UI),
+        // the engine wants 0-1. Convert at the boundary rather than letting a
+        // clamp silently pin every non-zero value to full frost.
+        backdropFrost: num('backdrop_frost', 0, 0, 100) / 100,
+        enableLiveAlert: bool('enable_live_alert', true),
+        bgMode: params.get('bg_mode') || (params.get('show_bg') === 'true' ? 'gameplay' : params.get('show_bg') === 'false' ? 'transparent' : 'gameplay'),
         showPreviewBg: bool('show_bg', false)
     };
 

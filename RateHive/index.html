@@ -8,6 +8,7 @@
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
 </head>
 <body>
+    <div class="dash-env" aria-hidden="true"><span class="dash-blob b1"></span><span class="dash-blob b2"></span><span class="dash-blob b3"></span></div>
     <div class="container">
         <!-- Pre-login panel -->
         <div class="glass-panel" id="login-panel">
@@ -56,7 +57,7 @@
                     <span class="hint">Try starting predictions, simulating bets &amp; triggering confetti before logging in</span>
                 </div>
                 <div class="preview-frame-wrap">
-                    <iframe id="login-preview-frame" src="overlay.html?preview=true&amp;show_bg=true" title="Interactive prediction sandbox"></iframe>
+                    <iframe id="login-preview-frame" src="overlay.html?preview=true&amp;bg_mode=gameplay&amp;show_bg=true" title="Interactive prediction sandbox"></iframe>
                 </div>
                 <div class="test-toolbar" data-target="login-preview-frame">
                     <button type="button" class="btn-chip accent" data-action="start_multi">Start 4-Option Pred</button>
@@ -69,7 +70,11 @@
                 </div>
             </div>
 
-            <p class="footer-note">Powered by RateHive</p>
+            <p class="footer-note">
+                Powered by RateHive &middot; Original overlay concept by
+                <a href="https://graveyard420woo.com/GXPreds/" target="_blank" rel="noopener">GXPreds</a>
+                &mdash; thanks for the idea this is built on.
+            </p>
         </div>
 
         <!-- Settings dashboard (shown after connecting) -->
@@ -140,6 +145,16 @@
                     </div>
 
                     <div class="setting-group">
+                        <label for="enable_live_alert">Voting Is Live Alert</label>
+                        <span class="hint">A short "Voting is live" badge that rides the top edge of the overlay when a prediction opens. It never fires on a mid-stream reconnect, so a reloaded source does not announce a prediction that has been open for minutes.</span>
+                        <label class="switch-row" for="enable_live_alert">
+                            <input type="checkbox" class="switch" id="enable_live_alert" checked>
+                            <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+                            <span class="switch-state" id="enable_live_alert_state">On</span>
+                        </label>
+                    </div>
+
+                    <div class="setting-group">
                         <label for="show_timer">Countdown Timer</label>
                         <span class="hint">Display live locking countdown timer.</span>
                         <select id="show_timer">
@@ -178,6 +193,16 @@
 
                 <div class="section-heading">Layout, Sizing &amp; Screen Position</div>
                 <div class="settings-grid">
+                    <div class="setting-group">
+                        <label for="compact_mode">Compact Mode</label>
+                        <span class="hint">Capsules and bet popups only &mdash; hides the title bar, the timer, the results cards and the panel itself. Pair it with the Reading Backdrop if the capsules get lost over bright gameplay.</span>
+                        <label class="switch-row" for="compact_mode">
+                            <input type="checkbox" class="switch" id="compact_mode">
+                            <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+                            <span class="switch-state" id="compact_mode_state">Off</span>
+                        </label>
+                    </div>
+
                     <div class="setting-group">
                         <label for="layout_mode">Bar Layout Style</label>
                         <span class="hint">Side-by-side expanding bars, vertical rows, or floating pills.</span>
@@ -236,7 +261,7 @@
                     </div>
                 </div>
 
-                <div class="section-heading">Typography, Corners, Color Themes &amp; Glass Aesthetics</div>
+                <div class="section-heading">Typography, Corners &amp; Color Themes</div>
                 <div class="settings-grid">
                     <div class="setting-group">
                         <label for="font_family">Font Family</label>
@@ -315,23 +340,132 @@
                             <option value="caras_pantones">Caras Pantones</option>
                         </select>
                     </div>
+                </div>
 
+                <div class="section-heading">Rendering Engines</div>
+                <div class="engine-status" id="engine_status" role="status" aria-live="polite">
+                    <div class="engine-status-head">
+                        <span class="engine-status-dot" aria-hidden="true"></span>
+                        <span class="engine-status-title">Engine Status</span>
+                        <span class="engine-status-badge" id="engine_status_badge">2 / 2 Active</span>
+                    </div>
+                    <div class="engine-status-rows">
+                        <div class="engine-status-row" data-engine="luminous">
+                            <span class="engine-pip" aria-hidden="true"></span>
+                            <span class="engine-name">Luminous</span>
+                            <span class="engine-role">light &amp; material</span>
+                            <span class="engine-tag">Active</span>
+                        </div>
+                        <div class="engine-status-row" data-engine="laminar">
+                            <span class="engine-pip" aria-hidden="true"></span>
+                            <span class="engine-name">Laminar</span>
+                            <span class="engine-role">physics &amp; fluidity</span>
+                            <span class="engine-tag">Active</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="section-heading">Design Preset</div>
+                <div class="settings-grid">
                     <div class="setting-group">
-                        <label for="bar_opacity">Bar Fill Opacity <span class="range-val" id="val_bar_opacity">94%</span></label>
-                        <span class="hint">Translucency of the colored bar gradients.</span>
-                        <input type="range" id="bar_opacity" value="0.94" min="0.4" max="1.0" step="0.02">
+                        <label for="design_preset">Overlay Design</label>
+                        <span class="hint">Which overlay this is. <strong>RateHive</strong> is the current design: one glass panel, fixed capsules, a liquid fill level inside each. <strong>Classic</strong> is the original: no panel, every capsule its own glass, and the capsule's own width carries the share. Switching seeds the settings below &mdash; you can still adjust them afterwards.</span>
+                        <select id="design_preset">
+                            <option value="ratehive" selected>RateHive (current)</option>
+                            <option value="classic">Classic (original)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="section-heading">Luminous Settings</div>
+                <div class="settings-grid">
+                    <div class="setting-group">
+                        <label for="glass_material">Glass Material</label>
+                        <span class="hint">Self-lit liquid glass — the panel carries its own light, so it reads correctly over any game with no OBS setup.</span>
+                        <select id="glass_material">
+                            <option value="smoked" selected>Smoked</option>
+                            <option value="luminous">Luminous</option>
+                            <option value="edge">Edge-lit</option>
+                        </select>
                     </div>
 
                     <div class="setting-group">
-                        <label for="glass_blur">Backdrop Glass Blur <span class="range-val" id="val_glass_blur">14px</span></label>
-                        <span class="hint">Frosted glass blur behind headers, popups, and bars.</span>
-                        <input type="range" id="glass_blur" value="14" min="0" max="28" step="1">
+                        <label for="glass_tint">Glass Tint <span class="range-val" id="val_glass_tint">Neutral</span></label>
+                        <span class="hint">Washes the glass cool (blue) or warm (amber). Neutral leaves the material untouched.</span>
+                        <input type="range" id="glass_tint" value="0" min="-1" max="1" step="0.05">
                     </div>
 
                     <div class="setting-group">
-                        <label for="glow_intensity">Neon Glow Intensity <span class="range-val" id="val_glow_intensity">1.00x</span></label>
-                        <span class="hint">Ambient bloom around bars, timer, and bet popups.</span>
-                        <input type="range" id="glow_intensity" value="1.0" min="0" max="2.0" step="0.05">
+                        <label for="rim_brightness">Rim Brightness <span class="range-val" id="val_rim_brightness">1.00x</span></label>
+                        <span class="hint">Strength of the specular edge that separates the panel from gameplay. Raise it over dark scenes, lower it over bright ones.</span>
+                        <input type="range" id="rim_brightness" value="1" min="0.4" max="1.6" step="0.05">
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="backdrop_frost">Reading Backdrop <span class="range-val" id="val_backdrop_frost">Off</span></label>
+                        <span class="hint">Frosts a scrim behind the whole stack so the capsules stay legible over bright or busy gameplay. The wash is what does the work in OBS; the blur only shows in this preview, because the game sits behind the browser source rather than inside it.</span>
+                        <input type="range" id="backdrop_frost" value="0" min="0" max="100" step="5">
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="enable_light_pulses">Enable Light Pulses</label>
+                        <span class="hint">Vote pulses and the resolution ripple in the environment layer. Off keeps the panel lit but stops it reacting.</span>
+                        <label class="switch-row" for="enable_light_pulses">
+                            <input type="checkbox" class="switch" id="enable_light_pulses" checked>
+                            <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+                            <span class="switch-state" id="enable_light_pulses_state">On</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="section-heading">Laminar Settings</div>
+                <div class="settings-grid">
+                    <div class="setting-group">
+                        <label for="enable_liquid">Enable Liquid Capsule Physics</label>
+                        <span class="hint">Wave surface, gooey surface tension and internal refraction on the option fills. Off shows a standard flat fill.</span>
+                        <label class="switch-row" for="enable_liquid">
+                            <input type="checkbox" class="switch" id="enable_liquid" checked>
+                            <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+                            <span class="switch-state" id="enable_liquid_state">On</span>
+                        </label>
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="spring_intensity">Spring Intensity</label>
+                        <span class="hint">How much the panel and rows overshoot before settling. Gentle is calm, Intense lets the spring through.</span>
+                        <select id="spring_intensity">
+                            <option value="gentle">Gentle (heavy damping)</option>
+                            <option value="balanced" selected>Balanced (default)</option>
+                            <option value="intense">Intense (visible overshoot)</option>
+                        </select>
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="motion_tempo">Motion Tempo <span class="range-val" id="val_motion_tempo">Standard</span></label>
+                        <span class="hint">How long everything takes, independent of how it springs. Brisk tightens every reveal, fade and settle at once; Languid gives the overlay a slower, heavier presence. Ambient motion &mdash; the water drifting, the timer streak &mdash; keeps its own pace.</span>
+                        <input type="range" id="motion_tempo" value="1" min="0.6" max="1.6" step="0.05">
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="enable_transitions">Enable Entry/Exit Animations</label>
+                        <span class="hint">Panel slides in when a prediction opens and back out when it ends. The preview replays the motion when you change it.</span>
+                        <label class="switch-row" for="enable_transitions">
+                            <input type="checkbox" class="switch" id="enable_transitions" checked>
+                            <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+                            <span class="switch-state" id="enable_transitions_state">On</span>
+                        </label>
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="transition_style">Animation Style</label>
+                        <span class="hint">How the panel enters and exits — the exit retraces the entry in reverse.</span>
+                        <select id="transition_style">
+                            <option value="slide-up" selected>Slide Up (from bottom edge)</option>
+                            <option value="slide-down">Slide Down (from top edge)</option>
+                            <option value="spring-pop">Spring Pop (elastic scale)</option>
+                            <option value="soft-fade">Soft Fade (opacity only)</option>
+                            <option value="classic-rise">Classic Rise (8px lift + fade)</option>
+                        </select>
                     </div>
                 </div>
 
@@ -437,12 +571,66 @@
                     </div>
 
                     <div class="setting-group">
-                        <label for="show_bg">Overlay Background</label>
-                        <span class="hint">Keep transparent for OBS compositing over your stream.</span>
+                        <label for="show_bg">Preview Backdrop</label>
+                        <span class="hint">Preview only — in OBS the source is always transparent and the glass carries its own environment.</span>
                         <select id="show_bg">
-                            <option value="false" selected>Transparent (OBS Overlay)</option>
-                            <option value="true">Dark Ambient Backdrop (Testing)</option>
+                            <option value="gameplay" selected>Simulated gameplay (preview)</option>
+                            <option value="checker">Checkerboard (transparency check)</option>
+                            <option value="false">Transparent</option>
                         </select>
+                    </div>
+                </div>
+
+                <div class="section-heading">Sound Cues</div>
+                <div class="settings-grid">
+                    <div class="setting-group">
+                        <label for="sound_start">Voting Opens</label>
+                        <span class="hint">Fires as a prediction opens, under the panel entry. The pack cue is a rising stepped sci-fi alert — 40ms to full level, sweeping 150Hz to 1.3kHz — so it reads as "starting" rather than as a ping.</span>
+                        <select id="sound_start">
+                            <option value="sample" selected>Pack: rising sci-fi alert</option>
+                            <option value="synth">Synthesized arpeggio (original)</option>
+                            <option value="both">Both (alert + arpeggio)</option>
+                            <option value="off">Off</option>
+                        </select>
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="sound_locked">Prediction Locks</label>
+                        <span class="hint">The door shutting. The pack cue is a bright descending cyber whoosh; the original is a short low square-wave clunk.</span>
+                        <select id="sound_locked">
+                            <option value="sample">Pack: cyber whoosh (door shut)</option>
+                            <option value="synth" selected>Synthesized clunk (original)</option>
+                            <option value="both">Both</option>
+                            <option value="off">Off</option>
+                        </select>
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="sound_paid">Resolved (Paid)</label>
+                        <span class="hint">Plays under the PAID stamp and the confetti. The pack cue is a slow-blooming sci-fi confirm; the original is the four-note arpeggio.</span>
+                        <select id="sound_paid">
+                            <option value="sample">Pack: sci-fi confirm (slow bloom)</option>
+                            <option value="synth" selected>Synthesized arpeggio (original)</option>
+                            <option value="both">Both</option>
+                            <option value="off">Off</option>
+                        </select>
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="sound_refunded">Canceled (Refunded)</label>
+                        <span class="hint">The pack cue is a descending deny bleep — it falls, so it reads as "no result" rather than as a win.</span>
+                        <select id="sound_refunded">
+                            <option value="sample">Pack: deny bleep (descending)</option>
+                            <option value="synth" selected>Synthesized fall (original)</option>
+                            <option value="both">Both</option>
+                            <option value="off">Off</option>
+                        </select>
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="sound_level">Sample Level <span class="range-val" id="val_sound_level">1.00x</span></label>
+                        <span class="hint">Trims the sampled cues only. The pack arrives peak-normalised hotter than the synthesized cues, so this balances the two without touching the master volume above. Whale-bet sparkles stay synthesized — they belong to a popup, not to a prediction state.</span>
+                        <input type="range" id="sound_level" value="1" min="0" max="2" step="0.05">
                     </div>
                 </div>
             </form>
@@ -455,6 +643,12 @@
                     <button type="button" class="btn-copy" id="copy-btn">Copy</button>
                 </div>
             </div>
+
+            <p class="footer-note">
+                Built on the original
+                <a href="https://graveyard420woo.com/GXPreds/" target="_blank" rel="noopener">GXPreds</a>
+                overlay concept &mdash; thanks to its creator for the idea and the design this started from.
+            </p>
         </div>
     </div>
 

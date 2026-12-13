@@ -20,6 +20,44 @@
 
     const CORNER_POSITIONS = new Set(['corner', 'bottom-right', 'bottom-left', 'top-left', 'top-right']);
 
+    // Environment blob origins (percent of panel), cycled per outcome.
+    const ENV_POSITIONS = [['-8%', '-14%'], ['52%', '-20%'], ['16%', '56%'], ['60%', '46%'], ['30%', '14%'], ['68%', '68%']];
+
+    // The Laminar Flow Engine (js/laminar-engine.js) owns every piece of motion
+    // geometry and choreography: the wave surface, the gooey filter defs, the
+    // spring tiers and the entry/exit sequence. It must load before this file.
+    const LAMINAR = global.RateHiveLaminar;
+    if (!LAMINAR) {
+        throw new Error('RateHive: js/laminar-engine.js must load before js/engine.js');
+    }
+
+    // The cue engine owns every sound, sampled or synthesized, and must load
+    // before this file for the same reason the Laminar engine must.
+    const AUDIO = global.RateHiveAudio;
+    if (!AUDIO) {
+        throw new Error('RateHive: js/audio.js must load before js/engine.js');
+    }
+
+    // Numeric coercion for the dials. Number() || fallback would swallow a
+    // legitimate 0 (blob opacity 0 means "hide the blobs"), so test finiteness.
+    function num(value, fallback) {
+        const n = Number(value);
+        return Number.isFinite(n) ? n : fallback;
+    }
+
+    function clamp(n, lo, hi) {
+        return n < lo ? lo : (n > hi ? hi : n);
+    }
+
+    // Self-lit liquid glass presets. The material owns blur/opacity/glow so
+    // streamers never tune translucency per scene; legacy URL params for
+    // those values are still parsed but overridden here.
+    const GLASS_PRESETS = {
+        smoked: { blur: 24, glow: 0.5, opacity: 0.92 },
+        luminous: { blur: 30, glow: 0.85, opacity: 0.95 },
+        edge: { blur: 28, glow: 0.65, opacity: 0.94 }
+    };
+
     const DEFAULTS = {
         previewMode: false,
         includeTwoOptions: false,
@@ -55,6 +93,26 @@
         showResultsShowcase: true,
         resultsHoldSeconds: 40,
         soundVolume: 0.7,
+        soundStart: 'sample',
+        soundLocked: 'synth',
+        soundPaid: 'synth',
+        soundRefunded: 'synth',
+        soundLevel: 1,
+        glassMaterial: 'smoked',
+        enableTransitions: true,
+        transitionStyle: 'slide-up',
+        enableLiquid: true,
+        springIntensity: 'balanced',
+        motionTempo: 1,
+        designPreset: 'ratehive',
+        compactMode: false,
+        backdropFrost: 0,
+        enableLiveAlert: true,
+        enableLightPulses: true,
+        glassTint: 0,
+        rimBrightness: 1,
+        blobOpacity: 1,
+        bgMode: 'transparent',
         showPreviewBg: false
     };
 
@@ -94,6 +152,13 @@
             this.activePopups = [];
             this.popupDrain = null;
             this.popupCounter = 0;
+            this._voteTimes = new Map();
+            // Last fill ratio per outcome, so the Laminar engine can be kicked
+            // by how far a level actually moved rather than by every refresh.
+            this._fillRatios = new Map();
+            // One audio owner for every cue (js/audio.js). It preloads on
+            // construction so the first prediction is not the silent one.
+            this.audio = new AUDIO();
 
             this.build();
             this.applyStyles();
@@ -143,8 +208,38 @@
             this.previewHint = document.createElement('div');
             this.previewHint.className = 'rh-preview-hint hidden';
 
-            this.stage.append(this.header, this.floatingTimer, this.bars, this.stampLayer, this.results, this.inlinePopups, this.previewHint);
-            this.root.append(this.stage, this.cornerPopups);
+            this.crownFly = document.createElement('div');
+            this.crownFly.className = 'rh-crown-fly';
+            this.crownFly.setAttribute('aria-hidden', 'true');
+            this.crownFly.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 7l4 4 5-6 5 6 4-4-1.5 11h-15L3 7z"/></svg>';
+
+            this.envLayer = document.createElement('div');
+            this.envLayer.className = 'rh-env';
+            this.envLayer.setAttribute('aria-hidden', 'true');
+
+            // Reading backdrop. Sits behind the haze and the panel, overhangs
+            // the stack on every side, and is the only layer whose job is to
+            // *remove* light rather than add it. Hidden at frost 0.
+            this.scrim = document.createElement('div');
+            this.scrim.className = 'rh-scrim';
+            this.scrim.setAttribute('aria-hidden', 'true');
+
+            // Voting-is-live announcement. A shell child, not a stage child:
+            // it has to survive compact mode, where the stage has no chrome.
+            this.liveAlert = document.createElement('div');
+            this.liveAlert.className = 'rh-live-alert';
+            this.liveAlert.innerHTML = '<span class="rh-live-dot" aria-hidden="true"></span><span class="rh-live-text">Voting is live</span>';
+
+            this.shell = document.createElement('div');
+            this.shell.className = 'rh-shell is-exited';
+            this.shell.append(this.scrim, this.envLayer, this.stage, this.liveAlert);
+
+            this.stage.append(this.header, this.floatingTimer, this.bars, this.crownFly, this.stampLayer, this.results, this.inlinePopups, this.previewHint);
+
+            // The gooey filter <defs> belong to the Laminar engine; it prepends
+            // them to #rh-root so they exist before any bar paints.
+            this.gooSvg = LAMINAR.mountFilters(this.root);
+            this.root.append(this.shell, this.cornerPopups);
 
             this.titleText = this.header.querySelector('.rh-title-text');
             this.statusPill = this.header.querySelector('.rh-status-pill');
@@ -163,9 +258,65 @@
             style.setProperty('--rh-bar-gap', `${c.barGap}px`);
             style.setProperty('--rh-width', `${c.overlayWidth}px`);
             style.setProperty('--rh-scale', `${c.scale}`);
-            style.setProperty('--rh-bar-opacity', `${c.barOpacity}`);
-            style.setProperty('--rh-blur', `${c.glassBlur}px`);
-            style.setProperty('--rh-glow', `${c.glowIntensity}`);
+            const glass = GLASS_PRESETS[c.glassMaterial] || GLASS_PRESETS.smoked;
+            this.root.dataset.glass = GLASS_PRESETS[c.glassMaterial] ? c.glassMaterial : 'smoked';
+            const TRANSITIONS = ['slide-up', 'slide-down', 'spring-pop', 'soft-fade', 'classic-rise'];
+            this.root.dataset.transition = c.enableTransitions
+                ? (TRANSITIONS.includes(c.transitionStyle) ? c.transitionStyle : 'slide-up')
+                : 'none';
+            // A design preset is a structural choice, not a colour: css/presets.css
+            // reads this and may override either engine. Absent means RateHive.
+            this.root.dataset.preset = c.designPreset === 'classic' ? 'classic' : 'ratehive';
+
+            // Compact mode keeps only the capsules and the bet popups. The
+            // chrome is hidden by the base sheet, the panel itself dissolved
+            // by luminous-engine.css - both keyed off this one attribute.
+            this.root.dataset.compact = c.compactMode ? 'on' : 'off';
+
+            // Reading backdrop, 0..1. One dial drives two mechanisms because
+            // they do different work: --rh-frost is the wash's opacity (which
+            // is what raises contrast in OBS, where the page is transparent
+            // and there is nothing in-page to blur) and --rh-scrim-blur is the
+            // blur radius (which only has a backdrop to bite in the dashboard
+            // preview, where the simulated gameplay lives in the same page).
+            const frost = clamp(num(c.backdropFrost, 0), 0, 1);
+            style.setProperty('--rh-frost', frost.toFixed(2));
+            style.setProperty('--rh-scrim-blur', `${(frost * 14).toFixed(1)}px`);
+
+            this.root.dataset.liquid = c.enableLiquid === false ? 'off' : 'on';
+            style.setProperty('--rh-bar-opacity', `${glass.opacity}`);
+            style.setProperty('--rh-blur', `${glass.blur}px`);
+            style.setProperty('--rh-glow', `${glass.glow}`);
+
+            // ---- Luminous dials (read by luminous-engine.css) ----
+            // Signed tint: -1 cool ... 0 neutral ... 1 warm. The sheet splits it
+            // into two non-negative halves so one dial drives both washes.
+            style.setProperty('--glass-tint', String(clamp(num(c.glassTint, 0), -1, 1)));
+            style.setProperty('--rim-brightness', String(clamp(num(c.rimBrightness, 1), 0.4, 1.6)));
+            style.setProperty('--blob-opacity', String(clamp(num(c.blobOpacity, 1), 0, 2)));
+            this.root.dataset.lightPulses = c.enableLightPulses === false ? 'off' : 'on';
+
+            // ---- Laminar dials (read by laminar-engine.css) ----
+            // Tempo is independent of character: Spring Intensity re-damps the
+            // springs, this retimes every interaction duration at once. Ambient
+            // loops (wave drift, caustics, chase) are deliberately excluded.
+            style.setProperty('--motion-scale', String(clamp(num(c.motionTempo, 1), 0.6, 1.6)));
+            LAMINAR.applySpringTier(this.root, c.springIntensity);
+
+            // ---- Sound cues (js/audio.js) ----
+            // Volume is the master dial. The four modes pick sample vs synth per
+            // event, and sampleLevel trims the sampled half only: the pack files
+            // arrive peak-normalised far hotter than the synth recipes.
+            this.audio.setConfig({
+                volume: clamp(num(c.soundVolume, 0.7), 0, 1),
+                sampleLevel: clamp(num(c.soundLevel, 1), 0, 2),
+                modes: {
+                    start: c.soundStart,
+                    locked: c.soundLocked,
+                    paid: c.soundPaid,
+                    refunded: c.soundRefunded
+                }
+            });
 
             const radius = Number(c.cornerRadius) || 0;
             const radiusCss = c.cornerStyle === 'signature'
@@ -180,7 +331,14 @@
             this.root.dataset.popupPos = c.popupPosition;
             this.root.dataset.popupStyle = c.popupStyle;
 
-            document.body.classList.toggle('show-preview-bg', Boolean(c.showPreviewBg));
+            // Preview backdrops exist only inside the dashboard preview;
+            // in OBS the page stays transparent and the panel's own
+            // environment layer carries the glass.
+            const bgMode = !c.previewMode
+                ? 'transparent'
+                : (c.bgMode || (c.showPreviewBg ? 'gameplay' : 'transparent'));
+            document.body.classList.toggle('show-preview-bg', bgMode === 'gameplay');
+            document.body.classList.toggle('preview-checker', bgMode === 'checker');
 
             if (c.popupPosition === 'above') {
                 this.stage.insertBefore(this.inlinePopups, this.header);
@@ -198,15 +356,41 @@
 
         updateConfig(partial) {
             const previous = this.config.includeTwoOptions;
+            const prevEnable = this.config.enableTransitions;
+            const prevStyle = this.config.transitionStyle;
+            const prevSpring = this.config.springIntensity;
+            const prevTempo = this.config.motionTempo;
             Object.assign(this.config, partial || {});
             this.applyStyles();
             if (this.prediction) {
                 if (previous !== this.config.includeTwoOptions) {
                     this.renderPrediction(false);
                 } else {
+                    // Dashboard style/enable change: replay the entry in
+                    // the live preview so the new motion is visible at once.
+                    // Spring intensity counts - the curve is the thing you are
+                    // tuning, and you can only feel it by watching it run.
+                    // Tempo counts too, but it is a range slider, so it is
+                    // throttled: replaying on every 0.05 step would restart the
+                    // entry dozens of times during one drag.
+                    const tempoChanged = Number(prevTempo) !== Number(this.config.motionTempo)
+                        && performance.now() - (this._tempoReplayAt || 0) > 400;
+                    if (tempoChanged) this._tempoReplayAt = performance.now();
+                    const styleChanged = prevStyle !== this.config.transitionStyle
+                        || prevSpring !== this.config.springIntensity
+                        || tempoChanged
+                        || (!prevEnable && this.config.enableTransitions);
+                    if (styleChanged && this.config.enableTransitions && this.stage.classList.contains('is-visible')) {
+                        this.replayEntry();
+                    }
                     this.refresh();
                 }
             }
+        }
+
+        replayEntry() {
+            if (!this.prediction) return;
+            LAMINAR.replay(this.shell, this.stage, this.bars);
         }
 
         updateHeaderVisibility() {
@@ -236,8 +420,8 @@
                 id: outcome.id || `outcome-${index}`,
                 title: outcome.title || `Option ${index + 1}`,
                 color: outcome.color || '',
-                channel_points: Number(outcome.channel_points) || 0,
-                users: Number(outcome.users) || 0,
+                channel_points: Math.max(0, Number(outcome.channel_points) || 0),
+                users: Math.max(0, Number(outcome.users) || 0),
                 top_predictors: Array.isArray(outcome.top_predictors) ? outcome.top_predictors : [],
                 resolvedColor: outcome.resolvedColor || ''
             }));
@@ -282,46 +466,16 @@
         }
 
         playSound(kind) {
-            const volume = Math.min(1, Math.max(0, Number(this.config.soundVolume) || 0));
-            if (!volume) return;
-            try {
-                const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
-                if (!AudioContextCtor) return;
-                if (!this._audioContext) this._audioContext = new AudioContextCtor();
-                const ctx = this._audioContext;
-                if (ctx.state === 'suspended') ctx.resume().catch(() => { /* ignored */ });
-
-                const cues = {
-                    start: { type: 'triangle', notes: [[523.25, 0], [659.25, 0.09], [783.99, 0.18]] },
-                    locked: { type: 'square', notes: [[392.0, 0], [329.63, 0.12]] },
-                    paid: { type: 'triangle', notes: [[523.25, 0], [659.25, 0.1], [783.99, 0.2], [1046.5, 0.3]] },
-                    refunded: { type: 'sine', notes: [[392.0, 0], [311.13, 0.14]] },
-                    whale: { type: 'triangle', notes: [[880.0, 0], [1174.66, 0.08], [1567.98, 0.16]] }
-                };
-                const cue = cues[kind] || cues.start;
-                const now = ctx.currentTime;
-                cue.notes.forEach(([frequency, offset]) => {
-                    const osc = ctx.createOscillator();
-                    const gain = ctx.createGain();
-                    const at = now + offset;
-                    osc.type = cue.type;
-                    osc.frequency.value = frequency;
-                    gain.gain.setValueAtTime(volume * 0.18, at);
-                    gain.gain.exponentialRampToValueAtTime(0.001, at + 0.22);
-                    osc.connect(gain);
-                    gain.connect(ctx.destination);
-                    osc.start(at);
-                    osc.stop(at + 0.24);
-                });
-            } catch (_) {
-                /* Audio is best-effort (autoplay policies vary, e.g. in OBS). */
-            }
+            // One contract for the whole overlay: kind in, sound out. Whether
+            // that is a sample or an oscillator is js/audio.js's business.
+            this.audio.play(kind);
         }
 
         startPrediction(input, options) {
             const opts = options || {};
             this.clearTimers();
             this.currentValues.clear();
+            this._voteTimes = new Map();
             this.stampLayer.innerHTML = '';
             this.results.innerHTML = '';
             this.results.classList.add('hidden');
@@ -344,7 +498,20 @@
 
             this.renderPrediction(true);
             this.startCountdown();
-            this.playSound('start');
+            // `silent` means exactly that: the sandbox's first render and a
+            // mid-stream reconcile both pass it, and neither should sound a cue
+            // for a prediction that may have been open for minutes. A real
+            // begin event (and a mid-stream id change) arrives without it.
+            if (!opts.silent) this.playSound('start');
+
+            // Announce the open, but not on a mid-stream resume or the
+            // sandbox's silent first render: a reconnecting overlay must not
+            // announce a prediction that has already been live for minutes.
+            // Delayed past the entry so the alert lands on a settled stack
+            // instead of racing the rows in.
+            if (this.config.enableLiveAlert && !opts.silent && !opts.isMidstreamResume) {
+                this.later(() => this.showLiveAlert(), 620);
+            }
 
             if (!opts.silent && !opts.isMidstreamResume) {
                 if (this.config.confettiMode === 'both' || this.config.confettiMode === 'start') {
@@ -377,6 +544,7 @@
             if (!this.prediction || !this.isDisplayable(this.prediction)) return;
 
             this.clearTimers();
+            this.hideLiveAlert();
             this.setStatus('LOCKED');
             this.setTimer('LOCKED', 'locked');
             this.bars.classList.add('is-locked');
@@ -402,6 +570,7 @@
             }
 
             this.clearTimers();
+            this.hideLiveAlert();
             this.stage.classList.remove('is-dimmed');
             this.stage.classList.add('is-visible');
             this.bars.classList.remove('is-locked');
@@ -414,6 +583,7 @@
                 this.setTimer('REFUNDED', 'canceled');
                 this.playSound('refunded');
                 this.showStamp('REFUNDED!', 'refunded', 3600);
+                this.hideCrown();
                 this.later(() => this.fadeOut(), 9000);
                 return;
             }
@@ -434,7 +604,15 @@
                 const won = outcome.id === merged.winning_outcome_id;
                 bar.classList.toggle('is-winner', won);
                 bar.classList.toggle('is-loser', !won);
+                const blob = this.envLayer.children[index];
+                if (blob) {
+                    blob.classList.toggle('is-winner', won);
+                    blob.classList.toggle('is-loser', !won);
+                }
             });
+
+            const winnerBarEl = winner ? barEls[merged.outcomes.indexOf(winner)] : null;
+            if (winnerBarEl) this.flyCrown(winnerBarEl);
 
             if (this.config.confettiMode === 'both' || this.config.confettiMode === 'win') {
                 const winnerBar = winner ? barEls[merged.outcomes.indexOf(winner)] : null;
@@ -448,9 +626,12 @@
                 this.later(() => this.renderResults(merged), 950);
             }
 
-            const hold = Math.max(10, Number(this.config.resultsHoldSeconds) || 40) * 1000;
-            this.later(() => this.stage.classList.add('is-dimmed'), Math.max(4000, hold - 6000));
-            this.later(() => this.fadeOut(), hold);
+            // Resolution read-time: the shell holds for 5s so viewers can
+            // read the result, then slides out along the entry path.
+            // (resultsHoldSeconds still governs the locked-state linger
+            // in lockPrediction; resolved exit is fixed at 5s + 700ms out.)
+            this.later(() => this.stage.classList.add('is-dimmed'), 4000);
+            this.later(() => this.fadeOut(), 5000);
         }
 
         clearAll() {
@@ -462,26 +643,33 @@
             this.inlinePopups.innerHTML = '';
             this.cornerPopups.innerHTML = '';
             this.previewHint.classList.add('hidden');
+            this.hideCrown();
             this.effects.clear();
             this.hideNow();
         }
 
         fadeOut() {
-            this.stage.classList.remove('is-visible', 'is-dimmed');
+            LAMINAR.beginExit(this.stage);
             this.later(() => {
                 if (!this.stage.classList.contains('is-visible')) {
+                    LAMINAR.finishExit(this.shell, this.stage);
                     this.bars.innerHTML = '';
+                    this.envLayer.innerHTML = '';
                     this.results.innerHTML = '';
                     this.results.classList.add('hidden');
                     this.header.classList.add('hidden');
                     this.floatingTimer.classList.add('hidden');
+                    this.liveAlert.classList.remove('is-in', 'is-out');
                 }
-            }, 700);
+            }, LAMINAR.EXIT_MS);
         }
 
         hideNow() {
-            this.stage.classList.remove('is-visible', 'is-dimmed');
+            this._crownShown = false;
+            if (this.liveAlert) this.liveAlert.classList.remove('is-in', 'is-out');
+            LAMINAR.finishExit(this.shell, this.stage);
             this.bars.innerHTML = '';
+            this.envLayer.innerHTML = '';
             this.results.innerHTML = '';
             this.results.classList.add('hidden');
             this.header.classList.add('hidden');
@@ -492,10 +680,43 @@
             const prediction = this.prediction;
             if (!prediction) return;
             this._leaderId = null;
+            this._crownShown = false;
+            if (this.crownFly) {
+                this.crownFly.style.opacity = '0';
+                this.crownFly.classList.remove('is-gliding');
+            }
+            // Present the shell before measuring/rebuilding so the FLIP capture
+            // below reads a real box. LAMINAR.enter() repeats this at the end
+            // (idempotent) - that call owns the visible-state choreography.
+            this.shell.classList.remove('is-exited');
+
+            // FLIP capture for option-count changes: measure the shell
+            // before rebuild so height reflows on a transform spring
+            // instead of snapping (transform-only, ~350ms).
+            const prevShellHeight = this.shell.offsetHeight;
+            const prevCount = this.bars.children.length;
 
             this.bars.innerHTML = '';
-            this.bars.classList.remove('is-locked', 'is-resolved');
-            this.bars.classList.toggle('is-entering', Boolean(animateIn));
+            this.bars.classList.remove('is-locked', 'is-resolved', 'is-entering');
+            // The Classic preset sizes each capsule by its share, using the
+            // original's weight formula. One value for the whole row, so no
+            // per-bar write is needed; the preset turns it into flex-grow.
+            this.bars.style.setProperty('--rh-weight-k', String(prediction.outcomes.length * 1.45));
+            // The bar elements are gone, so any oscillator state attached to
+            // them is dead weight; the next refresh pours the new bars in.
+            LAMINAR.reset();
+            this._fillRatios.clear();
+
+            this.envLayer.innerHTML = '';
+            prediction.outcomes.forEach((outcome, index) => {
+                const blob = document.createElement('span');
+                blob.className = 'rh-blob';
+                const pos = ENV_POSITIONS[index % ENV_POSITIONS.length];
+                blob.style.left = pos[0];
+                blob.style.top = pos[1];
+                blob.style.animationDelay = `${-index * 6}s`;
+                this.envLayer.appendChild(blob);
+            });
 
             prediction.outcomes.forEach((outcome, index) => {
                 const bar = document.createElement('div');
@@ -505,6 +726,7 @@
                 bar.innerHTML = `
                     <div class="rh-bar-fill"></div>
                     <div class="rh-bar-sheen"></div>
+                    <div class="rh-bar-glow" aria-hidden="true"></div>
                     <div class="rh-bar-content">
                         <div class="rh-bar-left">
                             <span class="rh-winner-crown" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 7l4 4 5-6 5 6 4-4-1.5 11h-15L3 7z"/></svg></span>
@@ -517,23 +739,98 @@
                         </div>
                     </div>
                 `;
+                // The Laminar engine turns the empty .rh-bar-fill into a fluid
+                // body: goo layer, caustic sheen and the travelling wave.
+                LAMINAR.decorateBar(bar);
                 bar.querySelector('.rh-outcome-title').textContent = outcome.title;
                 this.bars.appendChild(bar);
             });
+
+            if (prevCount && prevCount !== prediction.outcomes.length) {
+                LAMINAR.reflow(this.shell, prevShellHeight, this.config.position);
+            }
 
             this.titleText.textContent = prediction.title;
             this.setStatus(prediction.status);
             this.refresh();
 
             this.stage.classList.remove('is-dimmed');
-            if (animateIn) {
-                this.stage.classList.remove('is-visible');
-                void this.stage.offsetWidth;
-                this.stage.classList.add('is-visible');
-            } else {
-                this.stage.classList.add('is-visible');
-            }
+            LAMINAR.enter(this.shell, this.stage, this.bars, animateIn);
             this.updateHeaderVisibility();
+        }
+
+        hideCrown() {
+            this._crownShown = false;
+            if (this.crownFly) {
+                this.crownFly.style.opacity = '0';
+                this.crownFly.classList.remove('is-gliding');
+            }
+        }
+
+        flyCrown(targetBar) {
+            if (!targetBar || !this.crownFly) return;
+            const scale = Number(this.config.scale) || 1;
+            const stageRect = this.stage.getBoundingClientRect();
+            // Anchor to the title text: crown sits 6px left of it, centred
+            // on the title row (correct in both one-line and two-line modes).
+            const crownPos = bar => {
+                const titleEl = bar.querySelector('.rh-outcome-title');
+                const rect = titleEl ? titleEl.getBoundingClientRect() : bar.getBoundingClientRect();
+                return {
+                    x: (rect.left - stageRect.left) / scale - 24,
+                    y: (rect.top - stageRect.top) / scale + (rect.height / scale / 2) - 9
+                };
+            };
+            const toPos = crownPos(targetBar);
+            const toX = toPos.x;
+            const toY = toPos.y;
+
+            let prevBar = null;
+            if (this._crownShown && this._leaderId) {
+                for (const child of this.bars.children) {
+                    if (child.dataset.outcomeId === this._leaderId) { prevBar = child; break; }
+                }
+            }
+
+            if (!prevBar || prevBar === targetBar) {
+                // The leader kept the lead. If its row moved anyway - a reflow,
+                // a two-line toggle, a font swap - snapping would teleport the
+                // crown mid-stream, so glide to the new anchor instead. Only a
+                // sub-pixel drift is allowed to snap, since a glide there would
+                // be invisible work.
+                const shown = this._crownShown && this._crownXY;
+                const drifted = shown
+                    && (Math.abs(this._crownXY.x - toX) > 0.75 || Math.abs(this._crownXY.y - toY) > 0.75);
+                if (drifted) {
+                    this.crownFly.style.transition = 'transform var(--dur-base) var(--spring-soft)';
+                    this.crownFly.style.transform = `translate(${toX}px, ${toY}px)`;
+                    this.crownFly.style.opacity = '1';
+                    this._crownXY = { x: toX, y: toY };
+                    this._crownShown = true;
+                    return;
+                }
+                this.crownFly.style.transition = 'none';
+                this.crownFly.style.transform = `translate(${toX}px, ${toY}px)`;
+                this.crownFly.style.opacity = '1';
+                this._crownXY = { x: toX, y: toY };
+                this._crownShown = true;
+                return;
+            }
+
+            const fromPos = crownPos(prevBar);
+            const fromX = fromPos.x;
+            const fromY = fromPos.y;
+            this.crownFly.style.transition = 'none';
+            this.crownFly.style.transform = `translate(${fromX}px, ${fromY}px)`;
+            this.crownFly.style.opacity = '1';
+            void this.crownFly.offsetWidth;
+            this.crownFly.classList.remove('is-gliding');
+            this.crownFly.style.transition = 'transform var(--dur-base) var(--spring-soft)';
+            this.crownFly.style.transform = `translate(${toX}px, ${toY}px)`;
+            this.crownFly.classList.add('is-gliding');
+            this._crownXY = { x: toX, y: toY };
+            this._crownShown = true;
+            setTimeout(() => this.crownFly.classList.remove('is-gliding'), 680);
         }
 
         refresh() {
@@ -552,7 +849,6 @@
                 : 'Waiting for bets\u2026';
 
             const barEls = this.bars.querySelectorAll('.rh-bar');
-            const count = prediction.outcomes.length;
 
             const liveStatus = prediction.status === 'ACTIVE' || prediction.status === 'LOCKED';
             const leaderOutcome = liveStatus && maxPoints > 0
@@ -567,15 +863,30 @@
 
                 const pct = totalPoints > 0 ? Math.round((outcome.channel_points / totalPoints) * 100) : 0;
                 const fill = totalPoints > 0 ? outcome.channel_points / totalPoints : 0;
-                const weight = totalPoints > 0
-                    ? Math.max(0.35, 0.35 + fill * (count * 1.45))
-                    : 1;
-
-                bar.style.setProperty('--bar-weight', weight.toFixed(3));
-                bar.style.setProperty('--fill-pct', `${Math.round(fill * 100)}%`);
+                // Only the two ratios are read by CSS (--fill-ratio drives the
+                // clip, --leader-ratio the stacked layout). --bar-weight and
+                // --fill-pct were written here on every refresh and read by
+                // nothing: 20 dead style writes per vote, all of them landing
+                // before the forced layout in flyCrown below.
+                bar.style.setProperty('--fill-ratio', fill.toFixed(4));
                 bar.style.setProperty('--leader-pct', `${maxPoints > 0 ? Math.round((outcome.channel_points / maxPoints) * 100) : 0}%`);
+                bar.style.setProperty('--leader-ratio', (maxPoints > 0 ? outcome.channel_points / maxPoints : 0).toFixed(4));
+
+                // Kick the liquid. The only thing that disturbs the free surface
+                // is a change in its own level, so the impulse is proportional to
+                // how far the level actually moved - a 2% nudge barely ripples, a
+                // 20% swing sloshes hard. First render compares against 0, so the
+                // bars surge in as they fill.
+                const prevFill = this._fillRatios.get(outcome.id) || 0;
+                this._fillRatios.set(outcome.id, fill);
+                const fillDelta = fill - prevFill;
+                if (Math.abs(fillDelta) > 0.002) {
+                    LAMINAR.impulse(bar, fillDelta);
+                }
 
                 const color = this.colorFor(outcome, index);
+                const blob = this.envLayer.children[index];
+                if (blob) blob.style.setProperty('--blob-color', color);
                 bar.style.setProperty('--bar-color', color);
                 bar.style.setProperty('--bar-color-dark', this.shade(color, -26));
                 bar.style.setProperty('--bar-color-light', this.shade(color, 16));
@@ -584,11 +895,34 @@
                 const previous = this.currentValues.get(outcome.id) || 0;
                 if (previous !== outcome.channel_points) {
                     if (outcome.channel_points > previous) {
-                        bar.classList.remove('is-pulsing');
+                        // Velocity-adaptive feedback: track votes per outcome
+                        // in a 2s window; a burst pulses harder/faster, a
+                        // single vote gets the soft spring. The same event
+                        // lights the capsule and its environment blob.
+                        const nowTs = performance.now();
+                        const times = (this._voteTimes.get(outcome.id) || []).filter(t => nowTs - t < 2000);
+                        times.push(nowTs);
+                        this._voteTimes.set(outcome.id, times);
+                        const burst = times.length >= 3;
+
+                        bar.classList.remove('is-pulsing', 'is-burst');
                         pointsEl.classList.remove('is-bumped');
+                        if (blob) blob.classList.remove('is-pulsing', 'is-burst');
                         void bar.offsetWidth;
                         bar.classList.add('is-pulsing');
+                        if (burst) bar.classList.add('is-burst');
                         pointsEl.classList.add('is-bumped');
+                        if (blob) {
+                            blob.classList.add('is-pulsing');
+                            if (burst) blob.classList.add('is-burst');
+                        }
+                        // Pulse classes also drive wave speed — clear them
+                        // when the pulse settles so the wave calms back down.
+                        if (bar._pulseTimer) clearTimeout(bar._pulseTimer);
+                        bar._pulseTimer = setTimeout(() => {
+                            bar.classList.remove('is-pulsing', 'is-burst');
+                            if (blob) blob.classList.remove('is-pulsing', 'is-burst');
+                        }, burst ? 750 : 900);
                     }
                     this.animateNumber(outcome.id, pointsEl, previous, outcome.channel_points);
                 } else {
@@ -602,6 +936,7 @@
                     void bar.offsetWidth;
                     bar.classList.add('is-new-leader');
                 }
+                if (isLeader) this.flyCrown(bar);
 
                 const pctEl = bar.querySelector('.rh-outcome-pct');
                 pctEl.textContent = `${pct}%`;
@@ -618,10 +953,10 @@
         animateNumber(outcomeId, el, from, to) {
             if (this.numberFrames.has(outcomeId)) cancelAnimationFrame(this.numberFrames.get(outcomeId));
             const start = performance.now();
-            const duration = 550;
+            const duration = 280;
 
             const step = now => {
-                const t = Math.min(1, (now - start) / duration);
+                const t = Math.max(0, Math.min(1, (now - start) / duration));
                 const eased = 1 - Math.pow(1 - t, 3);
                 const value = Math.round(from + (to - from) * eased);
                 this.currentValues.set(outcomeId, value);
@@ -685,6 +1020,23 @@
             const info = map[status] || map.ACTIVE;
             this.statusText.textContent = info.text;
             this.statusPill.dataset.state = info.state;
+        }
+
+        showLiveAlert() {
+            if (!this.liveAlert) return;
+            // A prediction that is already locked or gone must not announce
+            // itself; the timer only fires while the state still says ACTIVE.
+            if (!this.prediction || this.prediction.status !== 'ACTIVE') return;
+            this.liveAlert.classList.remove('is-out');
+            void this.liveAlert.offsetWidth;
+            this.liveAlert.classList.add('is-in');
+            this.later(() => this.hideLiveAlert(), 2600);
+        }
+
+        hideLiveAlert() {
+            if (!this.liveAlert) return;
+            this.liveAlert.classList.remove('is-in');
+            this.liveAlert.classList.add('is-out');
         }
 
         showStamp(label, kind, duration) {
@@ -783,8 +1135,8 @@
                 ? this.prediction.outcomes.findIndex(outcome => outcome.id === bet.outcomeId || outcome.title === bet.outcomeTitle)
                 : 0;
             const outcome = (this.prediction && outcomeIndex >= 0) ? this.prediction.outcomes[outcomeIndex] : null;
-            const outcomeColor = bet.outcomeColor || (outcome ? this.colorFor(outcome, outcomeIndex) : '#ec4899');
-            const userColor = bet.userColor || outcomeColor || '#38bdf8';
+            const outcomeColor = bet.outcomeColor || (outcome ? this.colorFor(outcome, outcomeIndex) : '#c08a2d');
+            const userColor = bet.userColor || outcomeColor || '#c08a2d';
 
             const topPredictor = outcome && Array.isArray(outcome.top_predictors) ? outcome.top_predictors[0] : null;
             const isWhaleMoment = Boolean(

@@ -1,0 +1,940 @@
+/* ==========================================================================
+   THE LAMINAR FLOW ENGINE  -  physics & fluidity
+   --------------------------------------------------------------------------
+   Owns how things move and how liquid behaves:
+     - the linear() spring tokens (soft / elastic / viscous) and their tiers
+     - the SVG wave surface and meniscus of the capsule fills
+     - the gooey feGaussianBlur filter on the fluid mass
+     - progressive reveal choreography and the entry/exit shell transitions
+
+   Animates transform and CSS custom properties only. The only paint-level
+   property is the fill's clip-path, and it is static except while a level
+   is changing. No WebGL, no canvas.
+   ========================================================================== */
+
+:root {
+    /* ColorOS motion springs, generated from the damped-oscillator step
+       response p(t) = 1 - e^(-zwt)*(cos(wd*t) + z/sqrt(1-z^2)*sin(wd*t)),
+       wd = w*sqrt(1-z^2), sampled at equal stops with w*T = 9 so the
+       response settles by t = 1, emitted as CSS linear() easings.
+       linear() carries no duration - pair every use with its fixed time:
+       soft 600-800ms - elastic 900-1100ms - urgency uses cubic-bezier. */
+    --spring-soft: linear(0, 0.0805 5%, 0.2547 10%, 0.4513 15%, 0.6308 20%, 0.7757 25%, 0.882 30%, 0.9531 35%, 0.9962 40%, 1.0186 45%, 1.0274 50%, 1.0279 55%, 1.0241 60%, 1.0187 65%, 1.0132 70%, 1.0085 75%, 1.0049 80%, 1.0023 85%, 1.0007 90%, 0.9998 95%, 1 100%);
+    --spring-elastic: linear(0, 0.0623 4%, 0.2174 8%, 0.4204 12%, 0.6336 17%, 0.8289 21%, 0.9885 25%, 1.1037 29%, 1.1737 33%, 1.2032 38%, 1.2002 42%, 1.1745 46%, 1.1355 50%, 1.0918 54%, 1.0497 58%, 1.0138 62%, 0.9866 67%, 0.9688 71%, 0.9597 75%, 0.958 79%, 0.9617 83%, 0.9689 88%, 0.9777 92%, 0.9866 96%, 1 100%);
+    /* Viscous: same family, z=0.95 / wT=7.5 - heavily damped, no overshoot,
+       paired with 900ms on the liquid fill. Deliberately NOT tiered: fluid
+       does not get bouncier when you ask the UI to be snappier. */
+    --spring-viscous: linear(0, 0.0556 5%, 0.1767 10%, 0.318 15%, 0.4551 20%, 0.5765 25%, 0.6781 30%, 0.7599 35%, 0.824 40%, 0.8728 45%, 0.9095 50%, 0.9364 55%, 0.956 60%, 0.9699 65%, 0.9798 70%, 0.9866 75%, 0.9913 80%, 0.9944 85%, 0.9965 90%, 0.9979 95%, 1 100%);
+    --ease-urgency: cubic-bezier(0.85, 0, 0.95, 0.35);
+
+    /* ---- Motion tempo ---------------------------------------------------
+       ColorOS separates two independent things: CHARACTER (which spring) and
+       TEMPO (how long it takes). Spring Intensity owns character; this owns
+       tempo. Every interaction duration is one of seven tiers times a single
+       multiplier, so one dial retimes the whole system coherently instead of
+       patching timings one at a time.
+
+       Deliberately NOT on the scale: the ambient loops - wave drift, caustics,
+       rising bubbles, blob drift, the timer chase, and the wave's agitated
+       speed. A slower stream should not make the water flow slower, and a
+       faster one should not make the countdown streak frantic.
+
+       At --motion-scale: 1 every tier equals the duration it replaced, so the
+       default is behaviour-preserving. The dashboard writes this on the root;
+       the tokens resolve against the inline value because inline style wins
+       over this rule. */
+    --motion-scale: 1;
+
+    --dur-instant: calc(0.18s * var(--motion-scale));   /* class toggles */
+    --dur-micro: calc(0.3s * var(--motion-scale));      /* bumps, exits */
+    --dur-quick: calc(0.45s * var(--motion-scale));     /* small reveals */
+    --dur-base: calc(0.65s * var(--motion-scale));      /* the default */
+    --dur-slow: calc(0.9s * var(--motion-scale));       /* fills, settles */
+    --dur-hero: calc(1s * var(--motion-scale));         /* pop, winner */
+    --dur-celebration: calc(1.1s * var(--motion-scale)); /* the long sweep */
+}
+
+/* ---- Spring Intensity tiers (Laminar Settings) ---------------------------
+   Same oscillator, different damping. Balanced is the shipped character;
+   gentle damps the overshoot (peak 1.05 elastic), intense lets it through
+   (peak 1.27). Only the two overshooting springs move - viscous is fixed. */
+#rh-root[data-spring="gentle"] {
+    --spring-soft: linear(0, 0.0774 5%, 0.2378 10%, 0.4131 15%, 0.5713 20%, 0.7001 25%, 0.7984 30%, 0.8696 35%, 0.9191 40%, 0.9521 45%, 0.9734 50%, 0.9865 55%, 0.9941 60%, 0.9983 65%, 1.0004 70%, 1.0013 75%, 1.0015 80%, 1.0014 85%, 1.0012 90%, 1.0009 95%, 1 100%);
+    --spring-elastic: linear(0, 0.0821 5%, 0.2633 10%, 0.4713 15%, 0.6628 20%, 0.8169 25%, 0.9277 30%, 0.9986 35%, 1.0372 40%, 1.0526 45%, 1.0531 50%, 1.0455 55%, 1.0346 60%, 1.0235 65%, 1.014 70%, 1.0068 75%, 1.0018 80%, 0.9989 85%, 0.9975 90%, 0.9971 95%, 1 100%);
+}
+
+#rh-root[data-spring="intense"] {
+    --spring-soft: linear(0, 0.0843 5%, 0.2764 10%, 0.5026 15%, 0.714 20%, 0.8838 25%, 1.0025 30%, 1.0726 35%, 1.1029 40%, 1.1049 45%, 1.0899 50%, 1.067 55%, 1.043 60%, 1.0221 65%, 1.0063 70%, 0.9959 75%, 0.9904 80%, 0.9886 85%, 0.9893 90%, 0.9914 95%, 1 100%);
+    --spring-elastic: linear(0, 0.0891 5%, 0.3061 10%, 0.5772 15%, 0.8411 20%, 1.0553 25%, 1.1982 30%, 1.2663 35%, 1.2697 40%, 1.2267 45%, 1.1579 50%, 1.0824 55%, 1.0149 60%, 0.9644 65%, 0.9346 70%, 0.9244 75%, 0.9299 80%, 0.9457 85%, 0.966 90%, 0.9862 95%, 1 100%);
+}
+
+.rh-stage.is-visible {
+    opacity: 1;
+}
+
+#rh-root[data-transition="slide-up"] .rh-shell:not(:has(> .rh-stage.is-visible)),
+#rh-root:not([data-transition]) .rh-shell:not(:has(> .rh-stage.is-visible)) {
+    transform: translateY(120%) scale(calc(var(--rh-scale) * 0.95));
+    opacity: 0;
+}
+
+#rh-root[data-transition="slide-down"] .rh-shell:not(:has(> .rh-stage.is-visible)) {
+    transform: translateY(-120%) scale(calc(var(--rh-scale) * 0.95));
+    opacity: 0;
+}
+
+#rh-root[data-transition="spring-pop"] .rh-shell {
+    transition: transform var(--dur-hero) var(--spring-elastic), opacity var(--dur-quick) ease;
+}
+
+#rh-root[data-transition="spring-pop"] .rh-shell:not(:has(> .rh-stage.is-visible)) {
+    transform: scale(calc(var(--rh-scale) * 0.6));
+    opacity: 0;
+}
+
+#rh-root[data-transition="soft-fade"] .rh-shell {
+    transition: opacity var(--dur-quick) ease-in-out;
+}
+
+#rh-root[data-transition="soft-fade"] .rh-shell:not(:has(> .rh-stage.is-visible)) {
+    transform: scale(var(--rh-scale));
+    opacity: 0;
+}
+
+#rh-root[data-transition="soft-fade"] .rh-stage {
+    transition: opacity var(--dur-quick) ease-in-out;
+}
+
+/* The original entrance: the whole stack rises 8px and fades in place, with
+   no slide from off-screen. Selected by the Classic preset, and available on
+   its own from the Animation Style list. */
+#rh-root[data-transition="classic-rise"] .rh-shell {
+    transition:
+        transform var(--dur-quick) cubic-bezier(0.22, 1, 0.36, 1),
+        opacity var(--dur-quick) cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#rh-root[data-transition="classic-rise"] .rh-shell:not(:has(> .rh-stage.is-visible)) {
+    transform: translateY(8px) scale(var(--rh-scale));
+    opacity: 0;
+}
+
+#rh-root[data-transition="classic-rise"] .rh-stage {
+    transition: opacity var(--dur-quick) cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#rh-root[data-transition="none"] .rh-shell {
+    transition: opacity var(--dur-micro) linear;
+}
+
+#rh-root[data-transition="none"] .rh-shell:not(:has(> .rh-stage.is-visible)) {
+    transform: scale(var(--rh-scale));
+    opacity: 0;
+}
+
+#rh-root[data-transition="none"] .rh-stage {
+    transition: opacity var(--dur-micro) linear;
+}
+
+#rh-root[data-transition="spring-pop"] .rh-stage {
+    transition: opacity var(--dur-quick) ease;
+}
+
+.rh-shell.is-exited {
+    visibility: hidden;
+}
+
+/* Progressive reveal on entry, triggered as the shell finishes sliding
+   in: header (450ms) → rows (40ms stagger from 450ms) → timer/meta last
+   (630ms), one spring family. */
+@keyframes rh-rise {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.rh-stage.is-visible .rh-header {
+    animation: rh-rise var(--dur-base) var(--spring-soft) var(--dur-quick) both;
+}
+
+.rh-stage.is-visible .rh-meta-wrap {
+    animation: rh-rise var(--dur-base) var(--spring-soft) calc(var(--dur-base) * 0.97) both;
+}
+
+.rh-timer-pill.is-beating,
+.rh-floating-timer.is-beating {
+    animation: rh-timer-beat var(--dur-quick) cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Rise, then relax. The beat used to START at 1.14 and decay, which reads as
+   a snap that relaxes rather than a heartbeat. */
+@keyframes rh-timer-beat {
+    0% { transform: scale(1); }
+    18% { transform: scale(1.13); }
+    100% { transform: scale(1); }
+}
+
+/* Resting state of the free surface. --slosh is the oscillator displacement
+   (written per frame by laminar-engine.js while there is energy); --wave-scale
+   is the flatness of the surface, 0.12 at rest so an idle capsule shows the
+   faint ripple the dashboard promises and nothing more. Both default to the
+   resting value so a capsule that has never been disturbed is already calm. */
+.rh-bar {
+    --slosh: 0;
+    --wave-scale: 0.12;
+}
+
+.rh-bar-fill {
+    --fill-active: var(--fill-ratio, 0);
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 5px;
+    bottom: 5px;
+    opacity: 0.65;
+    border-radius: 999px 45% 55% 999px / 999px 55% 45% 999px;
+    box-shadow:
+        inset 0 1px 1px rgba(255, 255, 255, 0.4),
+        inset 0 -1px 1px rgba(0, 0, 0, 0.2),
+        inset -8px 0 12px rgba(255, 255, 255, 0.18);
+    background: linear-gradient(180deg, var(--bar-color-light, var(--bar-color, #ec4899)) 0%, var(--bar-color, #ec4899) 45%, var(--bar-color-dark, #9d174d) 100%);
+    transform: scaleX(var(--fill-active));
+    transform-origin: left center;
+    transition: transform var(--dur-slow) var(--spring-viscous), opacity var(--dur-quick) ease;
+    will-change: transform;
+}
+
+/* Liquid animates clip-path, not transform, so the promoted layer above buys
+   nothing on this path - it only forces the whole fill to re-raster for every
+   frame of the clip sweep. Give the layer back. */
+#rh-root[data-liquid="on"] .rh-bar-fill {
+    will-change: auto;
+}
+
+/* "Stacked" measures each capsule against the leader instead of the pot. */
+#rh-root[data-layout="stacked"] .rh-bar-fill {
+    --fill-active: var(--leader-ratio, 0);
+}
+
+#rh-root[data-liquid="on"] .rh-bar-fill {
+    inset: 0;
+    border-radius: 0;
+    overflow: hidden;
+    opacity: 1;
+    background: none;
+    box-shadow: none;
+    transform: none;
+    clip-path: inset(0 calc(100% - var(--fill-active, 0) * 100%) 0 0 round 999px);
+    transition: clip-path var(--dur-slow) var(--spring-viscous);
+}
+
+#rh-root[data-liquid="on"] .rh-liquid-goo {
+    display: block;
+    position: absolute;
+    inset: 0;
+    filter: url(#rh-goo);
+    transform: translate3d(0, calc(var(--slosh, 0) * var(--slosh-travel) * -1), 0);
+}
+
+/* The refraction layer is painted by the Luminous engine; it moves with the
+   fluid, so its transform is owned here. Its caustics animate the individual
+   translate/scale properties precisely so this transform stays free. */
+#rh-root[data-liquid="on"] .rh-liquid-sheen {
+    transform: translate3d(0, calc(var(--slosh, 0) * var(--slosh-travel) * -1), 0);
+}
+
+/* The body overhangs the fill's bottom edge so an upward surge can never lift
+   its base above the clip and expose the empty capsule underneath. The extra
+   height is outside the clip, so it is never painted. */
+#rh-root[data-liquid="on"] .rh-liquid-body {
+    display: block;
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: var(--rh-wave-seat);
+    bottom: calc(var(--slosh-overhang) * -1);
+    background: linear-gradient(180deg,
+        var(--bar-color-light, var(--bar-color, #ec4899)) 0%,
+        var(--bar-color, #ec4899) 42%,
+        var(--bar-color-dark, #9d174d) 100%);
+    box-shadow:
+        inset 0 -7px 12px rgba(0, 0, 0, 0.28),
+        inset -10px 0 16px rgba(255, 255, 255, 0.14);
+}
+
+/* Bubbles: a single 96x48 tile of specks drifting up-left by exactly one
+   tile per cycle (seamless). The gooey filter on the parent pulls them into
+   the fluid mass so they read as suspended air, not painted dots. */
+#rh-root[data-liquid="on"] .rh-liquid-bubbles {
+    display: block;
+    position: absolute;
+    inset: 0;
+    background:
+        radial-gradient(circle at 14% 68%, rgba(255, 255, 255, 0.5) 1.6px, transparent 2.4px),
+        radial-gradient(circle at 38% 34%, rgba(255, 255, 255, 0.34) 1.1px, transparent 1.8px),
+        radial-gradient(circle at 62% 78%, rgba(255, 255, 255, 0.44) 1.9px, transparent 2.8px),
+        radial-gradient(circle at 86% 46%, rgba(255, 255, 255, 0.28) 1.3px, transparent 2px);
+    background-size: 96px 48px;
+    animation: rh-bubbles-rise 11s linear infinite;
+    will-change: transform;
+}
+
+@keyframes rh-bubbles-rise {
+    from { transform: translate3d(0, 0, 0); }
+    to { transform: translate3d(-96px, -48px, 0); }
+}
+
+/* Wave surface. The strip sits at the top of the fill and its sine dips to
+   the body's top edge, so the capsule's silhouette is the wave itself. The
+   fill is clipped (not scaled) so the tile keeps its 200px period at every
+   fill level.
+
+   Two physics dials arrive here from laminar-engine.js, and they are kept on
+   SEPARATE elements on purpose:
+     --slosh       signed displacement -> px of vertical surge, on this box.
+                   Positive means the level rose, so the translate is negated.
+     --wave-scale  flatness of the free surface, on the track inside. Scaling
+                   there (origin bottom) keeps the strip's fill pinned to this
+                   box, so a flattened surface never opens a seam, and it does
+                   not cancel the surge the way a scale on this box would.
+*/
+#rh-root[data-liquid="on"] .rh-liquid-surface {
+    display: block;
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: var(--rh-wave-pad);
+    height: var(--rh-wave-h);
+    pointer-events: none;
+    transform: translate3d(0, calc(var(--slosh, 0) * var(--slosh-travel) * -1), 0);
+    will-change: transform;
+}
+
+.rh-wave-track {
+    display: flex;
+    width: calc(var(--rh-wave-tile) * 10);
+    height: 100%;
+    /* Flatness of the free surface, anchored at the bottom so the strip's fill
+       stays pinned to the surface box and never exposes a seam. */
+    transform-origin: 50% 100%;
+    transform: scaleY(var(--wave-scale, 1));
+    animation: rh-wave-move var(--rh-wave-speed) linear infinite;
+    will-change: transform, translate;
+}
+
+.rh-wave-track svg {
+    flex: none;
+    width: var(--rh-wave-tile);
+    height: 100%;
+    display: block;
+}
+
+/* Crest fill matches the body's top gradient stop exactly, so the seam
+   between surface and body is invisible. */
+.rh-wave-fill {
+    fill: var(--bar-color-light, var(--bar-color, #ec4899));
+}
+
+/* Meniscus: 1.6px specular rim tracing the curve, with a soft bloom under it
+   for the surface-tension highlight. */
+.rh-wave-rim {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.92);
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+}
+
+.rh-wave-bloom {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.3);
+    stroke-width: 3.6;
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+}
+
+/* Votes agitate the surface, then it settles back to the calm period. */
+.rh-bar.is-pulsing .rh-wave-track {
+    animation-duration: 2.8s;
+}
+
+.rh-bar.is-pulsing.is-burst .rh-wave-track {
+    animation-duration: 1.8s;
+}
+
+/* Animated through the individual `translate` property, not `transform`: the
+   track's transform carries the surface flatness (--wave-scale), and an
+   animation on `transform` would overwrite it. */
+@keyframes rh-wave-move {
+    from { translate: 0; }
+    to { translate: calc(var(--rh-wave-tile) * -1); }
+}
+
+/* Percentage chip: a gentle goo (1.1px blur) rounds the pill and thickens the
+   glyphs into something mercury-like, without the 6px blur that would smear
+   the number into an unreadable blob. */
+#rh-root[data-liquid="on"] .rh-outcome-pct {
+    filter: url(#rh-goo-text);
+}
+
+.rh-svg-defs {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+}
+
+.rh-bar-sheen {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 45%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.16), transparent);
+    transform: translateX(-160%) skewX(-22deg);
+    pointer-events: none;
+    opacity: 0;
+}
+
+.rh-bar.is-pulsing .rh-bar-sheen {
+    animation: rh-sheen-sweep calc(var(--dur-base) * 1.08) cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Winner: one-shot specular sweep (transform/opacity only). */
+.rh-bar.is-winner .rh-bar-sheen {
+    animation: rh-sheen-sweep var(--dur-celebration) cubic-bezier(0.22, 1, 0.36, 1) calc(0.15s * var(--motion-scale)) both;
+}
+
+@keyframes rh-sheen-sweep {
+    0% { transform: translateX(-160%) skewX(-22deg); opacity: 0.7; }
+    100% { transform: translateX(340%) skewX(-22deg); opacity: 0; }
+}
+
+/* Vote update: pulse the affected capsule (transform only). A burst
+   (3+ votes in 2s, class set by the engine) pulses harder, settles faster. */
+.rh-bar.is-pulsing {
+    animation: rh-bar-pulse var(--dur-base) var(--spring-soft);
+}
+
+.rh-bar.is-pulsing.is-burst {
+    animation: rh-bar-pulse-burst var(--dur-quick) var(--spring-soft);
+}
+
+@keyframes rh-bar-pulse {
+    0% { transform: scale(1); }
+    45% { transform: scale(1.03); }
+    100% { transform: scale(1); }
+}
+
+@keyframes rh-bar-pulse-burst {
+    0% { transform: scale(1); }
+    40% { transform: scale(1.055); }
+    100% { transform: scale(1); }
+}
+
+/* Per-pill crown glyph retired (one global crown springs between pills),
+   but its slot stays reserved on leader/winner so titles keep the
+   original indent and the flying crown lands exactly in that slot. */
+.rh-bar.is-winner .rh-winner-crown,
+.rh-bar.is-leader .rh-winner-crown {
+    display: inline-block;
+    visibility: hidden;
+}
+
+.rh-bar.is-new-leader {
+    animation: rh-leader-pulse calc(var(--dur-base) * 0.92) cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes rh-leader-pulse {
+    0% { transform: scale(1); }
+    35% { transform: scale(1.02); }
+    100% { transform: scale(1); }
+}
+
+@keyframes rh-crown-pop {
+    0% { transform: scale(0.5) translateY(2px); }
+    100% { transform: scale(1) translateY(0); }
+}
+
+/* Global crown: absolutely positioned in the panel, springs between
+   pills with a glow halo trail while gliding. */
+.rh-crown-fly {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 18px;
+    height: 18px;
+    color: #facc15;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 25;
+    filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.55));
+    will-change: transform, opacity;
+}
+
+.rh-crown-fly svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.rh-crown-fly::after {
+    content: '';
+    position: absolute;
+    inset: -7px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(250, 204, 21, 0.55) 0%, transparent 70%);
+    opacity: 0;
+    pointer-events: none;
+}
+
+.rh-crown-fly.is-gliding::after {
+    animation: rh-crown-glow var(--dur-base) var(--spring-soft) both;
+}
+
+.rh-outcome-points.is-bumped {
+    animation: rh-points-bump var(--dur-quick) cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes rh-points-bump {
+    0% { transform: scale(1.14) translateY(-1px); }
+    100% { transform: scale(1) translateY(0); }
+}
+
+/* Staggered entrance when a new prediction renders. */
+.rh-bars.is-entering .rh-bar {
+    animation: rh-bar-in var(--dur-base) var(--spring-soft) backwards;
+    animation-delay: calc(0.45s * var(--motion-scale));
+}
+
+.rh-bars.is-entering .rh-bar:nth-child(2) { animation-delay: calc(0.49s * var(--motion-scale)); }
+
+.rh-bars.is-entering .rh-bar:nth-child(3) { animation-delay: calc(0.53s * var(--motion-scale)); }
+
+.rh-bars.is-entering .rh-bar:nth-child(4) { animation-delay: calc(0.57s * var(--motion-scale)); }
+
+.rh-bars.is-entering .rh-bar:nth-child(5) { animation-delay: calc(0.61s * var(--motion-scale)); }
+
+.rh-bars.is-entering .rh-bar:nth-child(6) { animation-delay: calc(0.65s * var(--motion-scale)); }
+
+.rh-bars.is-entering .rh-bar:nth-child(7) { animation-delay: calc(0.69s * var(--motion-scale)); }
+
+.rh-bars.is-entering .rh-bar:nth-child(8) { animation-delay: calc(0.73s * var(--motion-scale)); }
+
+.rh-bars.is-entering .rh-bar:nth-child(9) { animation-delay: calc(0.77s * var(--motion-scale)); }
+
+.rh-bars.is-entering .rh-bar:nth-child(n+10) { animation-delay: calc(0.81s * var(--motion-scale)); }
+
+@keyframes rh-bar-in {
+    from { opacity: 0; transform: translateY(10px) scale(0.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.rh-bars.is-locked .rh-bar {
+    opacity: 0.82;
+}
+
+/* Winner: the gold material arrives as a ramped glow layer, not as a
+   box-shadow that pops in. `.rh-bar-glow` is a real element (z-1, above the
+   fluid, below the z-2 content) whose box-shadow is static - only its opacity
+   animates, so this stays off the paint path. The rim itself is border-color,
+   which .rh-bar already transitions. */
+.rh-bar-glow {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: 1;
+    opacity: 0;
+    transition: opacity calc(var(--dur-base) * 1.08) ease;
+    box-shadow:
+        inset 0 0 0 1.5px rgba(250, 204, 21, 0.8),
+        inset 0 0 22px rgba(250, 204, 21, 0.18),
+        inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+.rh-bar.is-winner .rh-bar-glow {
+    opacity: 1;
+}
+
+.rh-bar.is-winner {
+    border-color: rgba(250, 204, 21, 0.8);
+    transform: translateY(-2px);
+    animation: rh-winner-pop var(--dur-hero) var(--spring-elastic) both;
+}
+
+@keyframes rh-winner-pop {
+    0% { transform: translateY(-2px) scale(1); }
+    55% { transform: translateY(-2px) scale(1.04); }
+    100% { transform: translateY(-2px) scale(1); }
+}
+
+/* Loser never bounces: compresses to 0.98 and fades on the soft spring.
+   The shrink is a TRANSITION, not an animation, so it shares the staggered
+   `transition-delay` below with the fade and the desaturation. As an
+   animation it ignored the delay and every row shrank at once while the
+   fades arrived one by one. */
+.rh-bar.is-loser {
+    opacity: 0.42;
+    filter: grayscale(0.7);
+    transform: scale(0.98);
+    transition:
+        opacity calc(var(--dur-base) * 1.08) var(--spring-soft),
+        transform calc(var(--dur-base) * 1.08) var(--spring-soft),
+        filter calc(var(--dur-base) * 1.08) ease;
+}
+
+/* Stagger the loser dimming once results land. One value covers every
+   property in the transition list above, so the shrink, the fade and the
+   desaturation travel together. */
+.rh-bars.is-resolved .rh-bar.is-loser:nth-child(2) { transition-delay: calc(0.09s * var(--motion-scale)); }
+
+.rh-bars.is-resolved .rh-bar.is-loser:nth-child(3) { transition-delay: calc(0.18s * var(--motion-scale)); }
+
+.rh-bars.is-resolved .rh-bar.is-loser:nth-child(4) { transition-delay: calc(0.27s * var(--motion-scale)); }
+
+.rh-bars.is-resolved .rh-bar.is-loser:nth-child(5) { transition-delay: calc(0.36s * var(--motion-scale)); }
+
+.rh-bars.is-resolved .rh-bar.is-loser:nth-child(6) { transition-delay: calc(0.45s * var(--motion-scale)); }
+
+.rh-bars.is-resolved .rh-bar.is-loser:nth-child(7) { transition-delay: calc(0.54s * var(--motion-scale)); }
+
+.rh-bars.is-resolved .rh-bar.is-loser:nth-child(8) { transition-delay: calc(0.63s * var(--motion-scale)); }
+
+.rh-bars.is-resolved .rh-bar.is-loser:nth-child(9) { transition-delay: calc(0.72s * var(--motion-scale)); }
+
+.rh-bars.is-resolved .rh-bar.is-loser:nth-child(n+10) { transition-delay: calc(0.81s * var(--motion-scale)); }
+
+/* Status stamps */
+.rh-stamp-layer {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    z-index: 30;
+}
+
+.rh-stamp {
+    padding: 8px 28px;
+    border-radius: 10px;
+    font-size: calc(var(--rh-font-size) * 2.15);
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: #ffffff;
+    background: rgba(10, 12, 22, 0.85);
+    backdrop-filter: blur(var(--rh-blur));
+    opacity: 0;
+    transform: scale(2.3) rotate(-14deg) translateY(-10px);
+    transition: opacity var(--dur-micro) ease, transform calc(var(--dur-base) * 0.92) var(--spring-soft);
+}
+
+.rh-stamp.is-active {
+    animation: rh-stamp-in var(--dur-base) var(--spring-soft) both;
+}
+
+.rh-stamp.is-exiting {
+    opacity: 0;
+    transform: scale(0.92) translateY(-6px);
+    /* Exits are quicker than entrances: nothing needs reading on the way out,
+       so the fade drops to the instant tier and the shrink to micro. */
+    transition: opacity var(--dur-instant) ease, transform var(--dur-micro) var(--spring-soft);
+}
+
+@keyframes rh-stamp-in {
+    0% { opacity: 0; transform: scale(2.3) rotate(-14deg) translateY(-10px); }
+    55% { opacity: 1; transform: scale(0.96) rotate(-6deg) translateY(1px); }
+    75% { transform: scale(1.015) rotate(-4.5deg) translateY(0); }
+    100% { opacity: 1; transform: scale(1) rotate(-4deg) translateY(0); }
+}
+
+.rh-stamp-locked {
+    border: 2px solid rgba(236, 72, 153, 0.85);
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+
+.rh-stamp-paid {
+    border: 2px solid rgba(52, 211, 153, 0.9);
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+
+.rh-stamp-refunded {
+    border: 2px solid rgba(56, 189, 248, 0.85);
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+
+/* ---- Voting-is-live alert -----------------------------------------------
+   Fires when a prediction opens. A tab straddling the stack's top edge, not a
+   centred stamp: a stamp covers the reveal, and this has to be readable while
+   the rows are still arriving. It is a shell child rather than a stage child
+   so it survives compact mode, where the stage has no chrome left.
+
+   Centring uses the individual `translate` property, leaving `transform` free
+   for the entrance - the same split the wave drift uses, and the reason the
+   two do not fight over one property. */
+.rh-live-alert {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    translate: -50% -50%;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 18px 7px 13px;
+    border-radius: 999px;
+    font-size: calc(var(--rh-font-size) * 0.86);
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: #fce7f3;
+    background: rgba(12, 6, 16, 0.88);
+    border: 1px solid rgba(236, 72, 153, 0.6);
+    box-shadow:
+        0 10px 26px rgba(0, 0, 0, 0.45),
+        inset 0 1px 0 rgba(255, 255, 255, 0.14),
+        0 0 22px rgba(236, 72, 153, 0.22);
+    backdrop-filter: blur(var(--rh-blur));
+    -webkit-backdrop-filter: blur(var(--rh-blur));
+    opacity: 0;
+    transform: translateY(-6px) scale(0.94);
+    transition:
+        opacity var(--dur-micro) ease,
+        transform var(--dur-base) var(--spring-soft);
+    pointer-events: none;
+    z-index: 32;
+}
+
+.rh-live-alert.is-in {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+}
+
+/* Exits leave faster than they arrive - nothing needs reading on the way out. */
+.rh-live-alert.is-out {
+    opacity: 0;
+    transform: translateY(-5px) scale(0.97);
+    transition: opacity var(--dur-instant) ease, transform var(--dur-micro) var(--spring-soft);
+}
+
+.rh-live-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #ec4899;
+    box-shadow: 0 0 0 3px rgba(236, 72, 153, 0.18);
+    animation: rh-live-blink 1.4s ease-in-out infinite;
+}
+
+@keyframes rh-live-blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+}
+
+/* With no panel there is no top edge to straddle, so the alert centres over
+   the capsules instead. Above the stack is not an option: the shell scales
+   from its top-left corner, so anything parked outside it is pushed off the
+   viewport at any scale above 1. */
+#rh-root[data-compact="on"] .rh-live-alert {
+    top: 50%;
+}
+
+.rh-bet-popup {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 7px 14px 7px 8px;
+    border-radius: 999px;
+    background: rgba(10, 12, 16, 0.72);
+    backdrop-filter: blur(18px) saturate(1.5);
+    -webkit-backdrop-filter: blur(18px) saturate(1.5);
+    border: 1px solid color-mix(in srgb, var(--user-color, #ec4899) 55%, rgba(255, 255, 255, 0.16));
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+    font-size: calc(var(--rh-font-size) * 0.82);
+    opacity: 0;
+    transform: translateY(var(--pop-rise, 14px)) scale(0.94);
+    transition: opacity var(--dur-micro) ease,
+                transform calc(var(--dur-base) * 0.92) var(--spring-soft);
+}
+
+/* Enter from the side the popup lives on: above-bars and top corners drop in. */
+#rh-root[data-popup-pos="above"] .rh-bet-popup,
+#rh-root[data-popup-pos="top-left"] .rh-bet-popup,
+#rh-root[data-popup-pos="top-right"] .rh-bet-popup {
+    --pop-rise: -14px;
+}
+
+#rh-root[data-popup-style="compact"] .rh-bet-popup {
+    padding: 5px 11px 5px 6px;
+    font-size: calc(var(--rh-font-size) * 0.74);
+    border-radius: 10px;
+}
+
+#rh-root[data-popup-style="neon"] .rh-bet-popup {
+    background: linear-gradient(120deg, rgba(16, 16, 36, 0.94), color-mix(in srgb, var(--outcome-color, #ec4899) 16%, rgba(12, 14, 26, 0.94)));
+    border-width: 1.5px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35), 0 0 calc(14px * var(--rh-glow)) color-mix(in srgb, var(--outcome-color, #ec4899) 20%, transparent);
+}
+
+#rh-root[data-popup-style="cyber"] .rh-bet-popup {
+    border-radius: 4px 12px 4px 12px;
+    background: rgba(8, 12, 24, 0.94);
+    border: 1px solid color-mix(in srgb, var(--outcome-color, #00f0ff) 50%, rgba(255, 255, 255, 0.18));
+    border-left: 4px solid var(--user-color, #00f0ff);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+}
+
+#rh-root[data-popup-style="frosted"] .rh-bet-popup {
+    background: rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.38);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+#rh-root[data-popup-style="pill-glow"] .rh-bet-popup {
+    background: linear-gradient(115deg,
+        color-mix(in srgb, var(--user-color, #ec4899) 30%, rgba(15, 17, 30, 0.9)),
+        color-mix(in srgb, var(--outcome-color, #38bdf8) 30%, rgba(15, 17, 30, 0.9)));
+    border: 1px solid rgba(255, 255, 255, 0.32);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35), 0 0 calc(14px * var(--rh-glow)) color-mix(in srgb, var(--outcome-color, #ec4899) 18%, transparent);
+}
+
+#rh-root[data-popup-style="stacked-card"] .rh-bet-popup {
+    border-radius: 14px;
+    padding: 8px 14px 8px 10px;
+    background: rgba(12, 14, 26, 0.88);
+    border: 1px solid color-mix(in srgb, var(--outcome-color, #ec4899) 52%, rgba(255, 255, 255, 0.14));
+}
+
+.rh-bet-popup.is-in {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+}
+
+.rh-bet-popup.is-out {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.96);
+    /* Same asymmetry as the stamp: leave fast. The engine removes the node at
+       420ms, so both values must stay under that. */
+    transition: opacity var(--dur-instant) ease, transform var(--dur-micro) var(--spring-soft);
+}
+
+/* Whale moment: a takeover-sized bet gets a bigger entrance. */
+.rh-bet-popup.is-whale {
+    border-width: 1.5px;
+}
+
+.rh-bet-popup.is-whale.is-in {
+    animation: rh-whale-in var(--dur-quick) cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes rh-whale-in {
+    0% { opacity: 0; transform: translateY(var(--pop-rise, 14px)) scale(0.9); }
+    60% { opacity: 1; transform: translateY(-2px) scale(1.04); }
+    100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* Staggered inner choreography once the popup lands. */
+.rh-bet-popup.is-in .rh-bet-avatar-ring {
+    animation: rh-pop-avatar var(--dur-micro) cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.rh-bet-popup.is-in .rh-bet-amount {
+    animation: rh-pop-amount var(--dur-quick) cubic-bezier(0.22, 1, 0.36, 1) calc(0.06s * var(--motion-scale)) both;
+}
+
+.rh-bet-popup.is-in .rh-bet-outcome {
+    animation: rh-pop-outcome calc(0.32s * var(--motion-scale)) ease-out calc(0.12s * var(--motion-scale)) both;
+}
+
+@keyframes rh-pop-avatar {
+    from { opacity: 0; transform: scale(0.7); }
+    to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes rh-pop-amount {
+    from { opacity: 0.4; transform: scale(1.22); }
+    to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes rh-pop-outcome {
+    from { opacity: 0; transform: translateX(5px); }
+    to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes rh-results-in {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes rh-chip-in {
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+
+    /* Springs collapse to short linear fades; light decay is kept;
+       ripple, chasing light and elastic pops are dropped. */
+    .rh-shell {
+        transform: scale(var(--rh-scale)) !important;
+        opacity: 1 !important;
+        transition: opacity 0.25s linear !important;
+    }
+
+    .rh-stage {
+        transition: opacity 0.25s linear !important;
+    }
+
+    .rh-stage.is-visible .rh-header,
+    .rh-stage.is-visible .rh-meta-wrap,
+    .rh-bars.is-entering .rh-bar,
+    .rh-bar.is-winner,
+    .rh-bar.is-loser,
+    .rh-bar.is-pulsing {
+        animation: none !important;
+    }
+
+    .rh-timer-pill::after,
+    .rh-floating-timer::after,
+    .rh-blob.is-winner::after {
+        display: none !important;
+    }
+
+    .rh-blob {
+        animation: none !important;
+    }
+
+    /* Liquid: no slosh/wave motion, no viscous lag, no caustics - fill snaps. */
+    .rh-bar.is-pulsing .rh-bar-fill,
+    .rh-bar.is-new-leader .rh-bar-fill {
+        animation: none !important;
+    }
+
+    .rh-bar-fill {
+        transition: none !important;
+    }
+
+    .rh-liquid-bubbles,
+    .rh-liquid-sheen,
+    .rh-wave-track {
+        animation: none !important;
+    }
+
+    .rh-blob.is-pulsing::after {
+        animation: rh-blob-pulse 0.6s linear both !important;
+        animation-duration: 0.6s !important;
+    }
+}

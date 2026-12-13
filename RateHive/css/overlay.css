@@ -1,6 +1,25 @@
+/* ==========================================================================
+   RateHive overlay - base sheet
+   --------------------------------------------------------------------------
+   Structure, layout and typography only. Everything that emits light lives
+   in luminous-engine.css; everything that moves lives in laminar-engine.css.
+   Load order matters: this sheet first, then the two engines.
+
+     css/overlay.css           structure  (this file)
+     css/luminous-engine.css   light & material
+     css/laminar-engine.css    physics & fluidity
+   ========================================================================== */
+
 @import url('https://fonts.googleapis.com/css2?family=Anton&family=Bangers&family=Bebas+Neue&family=Chakra+Petch:wght@500;600;700&family=Francois+One&family=Fredoka:wght@500;600;700&family=JetBrains+Mono:wght@500;700&family=Montserrat:wght@600;700;800&family=Orbitron:wght@600;700;800&family=Outfit:wght@400;500;600;700;800&family=Poppins:wght@500;600;700&family=Press+Start+2P&family=Rajdhani:wght@600;700&family=Righteous&family=Rubik:wght@500;600;700&family=Silkscreen:wght@400;700&family=Space+Grotesk:wght@500;600;700&family=Wallpoet&display=swap');
 
 :root {
+    /* Declare the page dark so Chromium never auto-darkens the overlay:
+       forced dark mode rewrites every colour and would corrupt the palette
+       in a browser preview. */
+    color-scheme: dark;
+
+    /* Geometry, typography and layout tokens. Light lives in
+       luminous-engine.css, physics in laminar-engine.css. */
     --rh-font: 'Outfit', sans-serif;
     --rh-font-size: 18px;
     --rh-bar-height: 50px;
@@ -32,13 +51,6 @@ body {
     -webkit-font-smoothing: antialiased;
 }
 
-body.show-preview-bg {
-    background:
-        radial-gradient(circle at 20% 25%, rgba(236, 72, 153, 0.22), transparent 45%),
-        radial-gradient(circle at 80% 75%, rgba(56, 189, 248, 0.2), transparent 50%),
-        linear-gradient(145deg, #090b14 0%, #121629 55%, #090b12 100%);
-}
-
 #confetti-canvas {
     position: fixed;
     inset: 0;
@@ -58,42 +70,50 @@ body.show-preview-bg {
 }
 
 #rh-root[data-position="top-left"]      { align-items: flex-start; justify-content: flex-start; }
+
 #rh-root[data-position="top-center"]    { align-items: flex-start; justify-content: center; }
+
 #rh-root[data-position="top-right"]     { align-items: flex-start; justify-content: flex-end; }
+
 #rh-root[data-position="center"]        { align-items: center;     justify-content: center; }
+
 #rh-root[data-position="bottom-left"]   { align-items: flex-end;   justify-content: flex-start; }
+
 #rh-root[data-position="bottom-center"] { align-items: flex-end;   justify-content: center; }
+
 #rh-root[data-position="bottom-right"]  { align-items: flex-end;   justify-content: flex-end; }
 
-.rh-stage {
+/* Shell owns scale/positioning; the environment layer sits behind the
+   glass panel (panel-sized) so backdrop-filter always has page-painted
+   light to refract, in OBS as well as in preview. */
+.rh-shell {
     position: relative;
     width: min(var(--rh-width), calc(100vw - 68px));
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    transform: scale(var(--rh-scale)) translateY(8px);
-    opacity: 0;
-    transition:
-        opacity 0.5s cubic-bezier(0.22, 1, 0.36, 1),
-        transform 0.5s cubic-bezier(0.22, 1, 0.36, 1),
-        filter 0.5s ease;
+    transform: scale(var(--rh-scale));
 }
 
-#rh-root[data-position^="top-"] .rh-stage { transform-origin: top center; }
-#rh-root[data-position="top-left"] .rh-stage { transform-origin: top left; }
-#rh-root[data-position="top-right"] .rh-stage { transform-origin: top right; }
-#rh-root[data-position="center"] .rh-stage { transform-origin: center center; }
-#rh-root[data-position^="bottom-"] .rh-stage { transform-origin: bottom center; }
-#rh-root[data-position="bottom-left"] .rh-stage { transform-origin: bottom left; }
-#rh-root[data-position="bottom-right"] .rh-stage { transform-origin: bottom right; }
+#rh-root[data-position^="top-"] .rh-shell { transform-origin: top center; }
 
-.rh-stage.is-visible {
-    opacity: 1;
-    transform: scale(var(--rh-scale)) translateY(0);
-}
+#rh-root[data-position="top-left"] .rh-shell { transform-origin: top left; }
 
-.rh-stage.is-dimmed {
-    opacity: 0.65;
+#rh-root[data-position="top-right"] .rh-shell { transform-origin: top right; }
+
+#rh-root[data-position="center"] .rh-shell { transform-origin: center center; }
+
+#rh-root[data-position^="bottom-"] .rh-shell { transform-origin: bottom center; }
+
+#rh-root[data-position="bottom-left"] .rh-shell { transform-origin: bottom left; }
+
+#rh-root[data-position="bottom-right"] .rh-shell { transform-origin: bottom right; }
+
+/* Entry/exit choreography: the shell rests off-screen per the selected
+   transition style and slides/pops/fades into place; losing visibility
+   retraces the identical path on the same easing. After the exit
+   completes the engine adds .is-exited (visibility hidden) so the shell
+   costs no paint/GPU while idle. Style is set by data-transition on
+   #rh-root from the dashboard/URL config (see engine applyStyles). */
+.rh-shell {
+    transition: transform calc(var(--dur-base) * 1.08) var(--spring-soft), opacity calc(var(--dur-base) * 1.08) var(--spring-soft);
 }
 
 .hidden {
@@ -123,18 +143,17 @@ body.show-preview-bg {
 }
 
 /* Prediction header */
+/* Content sits on near-opaque strips/chips, never directly on the glass. */
 .rh-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 14px;
-    padding: 10px 16px;
-    background: rgba(12, 13, 24, 0.92);
-    backdrop-filter: blur(var(--rh-blur));
-    -webkit-backdrop-filter: blur(var(--rh-blur));
+    padding: 12px 18px;
+    background: rgba(8, 10, 14, 0.68);
     border: 1px solid rgba(255, 255, 255, 0.14);
-    border-radius: var(--rh-radius);
-    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    border-radius: 18px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 10px 24px rgba(0, 0, 0, 0.3);
 }
 
 .rh-title-wrap {
@@ -154,8 +173,8 @@ body.show-preview-bg {
     font-size: calc(var(--rh-font-size) * 0.65);
     font-weight: 800;
     letter-spacing: 0.08em;
-    background: rgba(236, 72, 153, 0.22);
-    border: 1px solid rgba(236, 72, 153, 0.5);
+    background: rgba(6, 8, 12, 0.78);
+    border: 1px solid rgba(236, 72, 153, 0.55);
     color: #fbcfe8;
     flex-shrink: 0;
 }
@@ -165,7 +184,7 @@ body.show-preview-bg {
     height: 7px;
     border-radius: 50%;
     background: #ec4899;
-    animation: rh-pulse-dot 2.2s ease-in-out infinite;
+    animation: rh-pulse-dot 2s ease-in-out infinite;
 }
 
 .rh-status-pill[data-state="locked"] {
@@ -173,6 +192,7 @@ body.show-preview-bg {
     border-color: rgba(245, 158, 11, 0.55);
     color: #fde68a;
 }
+
 .rh-status-pill[data-state="locked"] .rh-status-dot {
     background: #f59e0b;
     animation: none;
@@ -183,6 +203,7 @@ body.show-preview-bg {
     border-color: rgba(16, 185, 129, 0.55);
     color: #a7f3d0;
 }
+
 .rh-status-pill[data-state="resolved"] .rh-status-dot {
     background: #10b981;
     animation: none;
@@ -193,15 +214,11 @@ body.show-preview-bg {
     border-color: rgba(148, 163, 184, 0.5);
     color: #e2e8f0;
 }
+
 .rh-status-pill[data-state="canceled"] .rh-status-dot {
     background: #94a3b8;
     box-shadow: none;
     animation: none;
-}
-
-@keyframes rh-pulse-dot {
-    0%, 100% { transform: scale(1); opacity: 1; }
-    50% { transform: scale(1.18); opacity: 0.75; }
 }
 
 .rh-title-text {
@@ -228,6 +245,8 @@ body.show-preview-bg {
 
 .rh-timer-pill,
 .rh-floating-timer {
+    position: relative;
+    overflow: hidden;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -240,11 +259,11 @@ body.show-preview-bg {
     font-weight: 800;
     letter-spacing: 0.02em;
     font-size: calc(var(--rh-font-size) * 0.92);
-    background: rgba(15, 23, 42, 0.85);
-    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: rgba(6, 8, 12, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.3);
     color: #ffffff;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
-    transition: border-color 0.25s ease, color 0.25s ease, box-shadow 0.25s ease;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 4px 12px rgba(0, 0, 0, 0.35);
+    transition: opacity calc(0.25s * var(--motion-scale)) ease;
 }
 
 .rh-floating-timer {
@@ -254,42 +273,15 @@ body.show-preview-bg {
     backdrop-filter: blur(var(--rh-blur));
 }
 
-.rh-timer-pill[data-state="urgent"],
-.rh-floating-timer[data-state="urgent"] {
-    border-color: rgba(245, 158, 11, 0.8);
-    color: #fde68a;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3), 0 0 calc(10px * var(--rh-glow)) rgba(245, 158, 11, 0.25);
-}
-
-.rh-timer-pill[data-state="critical"],
-.rh-floating-timer[data-state="critical"] {
-    border-color: rgba(244, 63, 94, 0.9);
-    color: #fecdd3;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3), 0 0 calc(12px * var(--rh-glow)) rgba(244, 63, 94, 0.3);
-    animation: rh-urgent-pulse 1.1s ease-in-out infinite;
-}
-
-@keyframes rh-urgent-pulse {
-    0%, 100% { transform: scale(1); }
-    50% { transform: scale(1.03); }
-}
-
-.rh-timer-pill.is-beating,
-.rh-floating-timer.is-beating {
-    animation: rh-timer-beat 0.5s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-@keyframes rh-timer-beat {
-    0% { transform: scale(1.14); }
-    100% { transform: scale(1); }
-}
+/* Urgency is a light state, not structure: the amber rim, the warm text, the
+   glow and the chase speed all live in luminous-engine.css. */
 
 /* Outcome bars */
 .rh-bars {
     display: flex;
     gap: var(--rh-bar-gap);
     width: 100%;
-    transition: opacity 0.5s ease;
+    transition: opacity var(--dur-quick) ease;
 }
 
 #rh-root[data-layout="horizontal"] .rh-bars {
@@ -299,7 +291,7 @@ body.show-preview-bg {
 }
 
 #rh-root[data-layout="horizontal"] .rh-bar {
-    flex: var(--bar-weight, 1) 1 auto;
+    flex: 1 1 auto;
     min-width: min-content;
     height: var(--rh-bar-height);
 }
@@ -336,67 +328,87 @@ body.show-preview-bg {
     height: max(var(--rh-bar-height), calc(var(--rh-font-size) * 2.85 + 18px));
 }
 
+/* ---- Compact mode -------------------------------------------------------
+   Capsules and bet popups only: no title bar, no timer, no results cards, no
+   panel. The chrome is hidden here; the panel itself is dissolved in
+   luminous-engine.css, because taking the glass off is a material change and
+   the base sheet never overrides an engine.
+
+   The preview hint survives on purpose. It is the "2-option prediction
+   skipped" diagnostic, it never renders outside preview mode, and compact is
+   exactly when a silent overlay most needs explaining. */
+#rh-root[data-compact="on"] .rh-header,
+#rh-root[data-compact="on"] .rh-floating-timer,
+#rh-root[data-compact="on"] .rh-results {
+    display: none;
+}
+
+/* With the panel gone there is nothing to separate the rows from the popups,
+   so the panel's internal gap collapses to the bar gap. */
+#rh-root[data-compact="on"] .rh-stage {
+    gap: var(--rh-bar-gap);
+}
+
 .rh-bar {
     position: relative;
     overflow: hidden;
-    border-radius: var(--rh-radius);
-    background: rgba(15, 17, 29, 0.72);
-    backdrop-filter: blur(var(--rh-blur));
-    -webkit-backdrop-filter: blur(var(--rh-blur));
-    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 999px;
+    background: rgba(10, 12, 16, 0.62);
+    border: 1px solid rgba(255, 255, 255, 0.22);
     box-shadow:
-        0 8px 22px rgba(0, 0, 0, 0.35),
-        inset 0 1px 0 rgba(255, 255, 255, 0.1);
+        inset 0 1px 0 rgba(255, 255, 255, 0.28),
+        inset 0 -12px 20px rgba(0, 0, 0, 0.25),
+        0 10px 24px rgba(0, 0, 0, 0.35);
+    /* opacity/transform carry state; border-color and filter carry the
+       resolution material change. Without the last two, a bar that loses or
+       wins cuts its gold rim and its desaturation instantly while the fade
+       takes 700ms - two speeds for one event. */
     transition:
-        flex-grow 0.85s cubic-bezier(0.22, 1, 0.36, 1),
-        opacity 0.5s ease,
-        filter 0.5s ease,
-        transform 0.4s cubic-bezier(0.22, 1, 0.36, 1),
-        box-shadow 0.4s ease;
+        opacity calc(var(--dur-base) * 1.08) var(--spring-soft),
+        transform var(--dur-micro) cubic-bezier(0.22, 1, 0.36, 1),
+        border-color calc(var(--dur-base) * 1.08) ease,
+        filter calc(var(--dur-base) * 1.08) ease;
 }
 
-.rh-bar-fill {
-    position: absolute;
-    inset: 0;
-    opacity: var(--rh-bar-opacity);
-    background: linear-gradient(180deg, var(--bar-color-light, var(--bar-color, #ec4899)) 0%, var(--bar-color, #ec4899) 45%, var(--bar-color-dark, #9d174d) 100%);
-    transition: width 0.85s cubic-bezier(0.22, 1, 0.36, 1), background 0.4s ease, opacity 0.5s ease;
-}
+/* ==========================================================================
+   LIQUID CAPSULE PHYSICS  (data-liquid="on")
+   --------------------------------------------------------------------------
+   The fill is split into three stacked layers so the top edge can undulate
+   without the fill level having to stretch anything:
 
-#rh-root[data-layout="stacked"] .rh-bar-fill,
-#rh-root[data-layout="pills"] .rh-bar-fill {
-    right: auto;
-    width: max(6px, var(--fill-pct, 0%));
-    border-radius: inherit;
-}
+     1  .rh-liquid-goo > .rh-liquid-body   the fluid mass + rising bubbles,
+                                           merged by the gooey filter
+     2  .rh-liquid-sheen                   internal refraction (drifting light)
+     3  .rh-liquid-surface > .rh-wave-track  sine surface + meniscus rim
 
-.rh-bar-fill::after {
-    content: '';
-    position: absolute;
-    inset: 0 0 50% 0;
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0) 100%);
-    pointer-events: none;
-}
+   Geometry: the surface strip is --rh-wave-h tall and its sine spans the full
+   strip, so its troughs land exactly on the body's top edge (--rh-wave-seat).
+   The strip is painted with the body's own top gradient stop, so crest and
+   body read as one continuous body of liquid — the silhouette IS the wave,
+   with no flat top edge hiding underneath.
 
-.rh-bar-sheen {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: -60%;
-    width: 45%;
-    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.16), transparent);
-    transform: skewX(-22deg);
-    pointer-events: none;
-    opacity: 0;
-}
-
-.rh-bar.is-pulsing .rh-bar-sheen {
-    animation: rh-sheen-sweep 0.7s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-@keyframes rh-sheen-sweep {
-    0% { left: -60%; opacity: 0.7; }
-    100% { left: 130%; opacity: 0; }
+   Motion: only .rh-wave-track animates, and only translateX.
+   ========================================================================== */
+:root {
+    --rh-wave-amp: clamp(2.5px, calc(var(--rh-bar-height) * 0.07), 5.5px);
+    /* Glass gap above the crests. Sized for the wave PLUS the maximum surge
+       (--slosh-travel * PHYSICS.maxX), so a whale bet cannot push the crest
+       into the capsule rim and get clipped flat. */
+    --rh-wave-pad: 6px;
+    --rh-wave-h: calc(var(--rh-wave-amp) * 2.333);
+    --rh-wave-seat: calc(var(--rh-wave-pad) + var(--rh-wave-amp) * 2.167 - 1px);
+    --rh-wave-tile: 200px;
+    /* Idle drift only. Votes override this to 2.8s/1.8s via is-pulsing, and
+       at rest the surface is nearly flat (--wave-scale 0.12) so this is a
+       barely-there shimmer rather than a travelling wave. */
+    --rh-wave-speed: 18s;
+    /* Pixels of vertical surge at full oscillator displacement. The body and
+       sheen overhang the fill's bottom edge by --slosh-overhang so an upward
+       surge can never lift their base above the clip and expose the empty
+       capsule; 1.25 is PHYSICS.maxX in laminar-engine.js, so keep them in
+       step. */
+    --slosh-travel: 3px;
+    --slosh-overhang: calc(var(--slosh-travel) * 1.25 + 2px);
 }
 
 .rh-bar-content {
@@ -461,31 +473,11 @@ body.show-preview-bg {
     height: 1em;
 }
 
-.rh-bar.is-winner .rh-winner-crown,
-.rh-bar.is-leader .rh-winner-crown {
-    display: inline-block;
-    animation: rh-crown-pop 0.35s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.rh-bar.is-new-leader {
-    animation: rh-leader-pulse 0.6s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-@keyframes rh-leader-pulse {
-    0% { transform: scale(1); }
-    35% { transform: scale(1.02); }
-    100% { transform: scale(1); }
-}
-
-@keyframes rh-crown-pop {
-    0% { transform: scale(0.5) translateY(2px); }
-    100% { transform: scale(1) translateY(0); }
-}
-
 .rh-outcome-title {
     font-size: var(--rh-font-size);
     font-weight: 700;
     color: #ffffff;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -494,7 +486,7 @@ body.show-preview-bg {
 .rh-bar-right {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     flex-shrink: 0;
     flex-wrap: nowrap;
     white-space: nowrap;
@@ -502,16 +494,52 @@ body.show-preview-bg {
 
 .rh-outcome-pct,
 .rh-outcome-users {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1.15;
     font-size: calc(var(--rh-font-size) * 0.72);
     font-weight: 700;
-    padding: 2px 7px;
+    padding: 3px 8px;
     border-radius: 999px;
-    background: rgba(0, 0, 0, 0.38);
-    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(6, 8, 12, 0.82);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
     color: #f8fafc;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
     flex-shrink: 0;
+}
+
+.rh-outcome-pct {
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+    font-variant-numeric: tabular-nums;
+}
+
+/* % + voters read as one shared chip (CSS-only grouping: adjacent radii
+   meet, inner borders dropped, flex gap collapsed between the pair). */
+.rh-outcome-pct {
+    border-radius: 8px 0 0 8px;
+    border-right: none;
+    background: rgba(0, 0, 0, 0.2);
+}
+
+.rh-outcome-users {
+    border-radius: 0 8px 8px 0;
+    border-left: none;
+    background: rgba(0, 0, 0, 0.2);
+    margin-left: -6px;
+}
+
+.rh-outcome-pct.hidden + .rh-outcome-users {
+    border-radius: 8px;
+    border-left: 1px solid rgba(255, 255, 255, 0.28);
+    margin-left: 0;
+}
+
+.rh-bar-right:has(> .rh-outcome-users.hidden) > .rh-outcome-pct {
+    border-radius: 8px;
+    border-right: 1px solid rgba(255, 255, 255, 0.28);
 }
 
 .rh-outcome-points {
@@ -520,66 +548,22 @@ body.show-preview-bg {
     font-weight: 800;
     color: #ffffff;
     font-variant-numeric: tabular-nums;
+    text-align: right;
+    min-width: 9ch;
     white-space: nowrap;
     flex-shrink: 0;
 }
 
-.rh-outcome-points.is-bumped {
-    animation: rh-points-bump 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+/* Currency diamond before the points value (CSS-only icon, no markup). */
+.rh-outcome-points::before {
+    content: '';
+    display: inline-block;
+    width: 0.82em;
+    height: 0.82em;
+    margin-right: 0.38em;
+    vertical-align: -0.1em;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23e0aa3e' d='M12 2L4.5 9.5L12 22L19.5 9.5L12 2ZM12 5.4L16.3 9.7L12 17.5L7.7 9.7L12 5.4Z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
-
-@keyframes rh-points-bump {
-    0% { transform: scale(1.14) translateY(-1px); }
-    100% { transform: scale(1) translateY(0); }
-}
-
-/* Staggered entrance when a new prediction renders. */
-.rh-bars.is-entering .rh-bar {
-    animation: rh-bar-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
-}
-.rh-bars.is-entering .rh-bar:nth-child(2) { animation-delay: 0.06s; }
-.rh-bars.is-entering .rh-bar:nth-child(3) { animation-delay: 0.12s; }
-.rh-bars.is-entering .rh-bar:nth-child(4) { animation-delay: 0.18s; }
-.rh-bars.is-entering .rh-bar:nth-child(5) { animation-delay: 0.24s; }
-.rh-bars.is-entering .rh-bar:nth-child(6) { animation-delay: 0.3s; }
-.rh-bars.is-entering .rh-bar:nth-child(7) { animation-delay: 0.36s; }
-.rh-bars.is-entering .rh-bar:nth-child(8) { animation-delay: 0.42s; }
-.rh-bars.is-entering .rh-bar:nth-child(9) { animation-delay: 0.48s; }
-.rh-bars.is-entering .rh-bar:nth-child(n+10) { animation-delay: 0.54s; }
-
-@keyframes rh-bar-in {
-    from { opacity: 0; transform: translateY(10px) scale(0.98); }
-    to { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-.rh-bars.is-locked .rh-bar {
-    opacity: 0.82;
-}
-
-.rh-bar.is-winner {
-    border-color: rgba(250, 204, 21, 0.75);
-    box-shadow:
-        0 6px 18px rgba(0, 0, 0, 0.35),
-        0 0 calc(16px * var(--rh-glow)) rgba(250, 204, 21, 0.25),
-        inset 0 1px 0 rgba(255, 255, 255, 0.15);
-    transform: translateY(-2px);
-}
-
-.rh-bar.is-loser {
-    opacity: 0.42;
-    filter: grayscale(0.7);
-}
-
-/* Stagger the loser dimming once results land. */
-.rh-bars.is-resolved .rh-bar.is-loser:nth-child(2) { transition-delay: 0.09s; }
-.rh-bars.is-resolved .rh-bar.is-loser:nth-child(3) { transition-delay: 0.18s; }
-.rh-bars.is-resolved .rh-bar.is-loser:nth-child(4) { transition-delay: 0.27s; }
-.rh-bars.is-resolved .rh-bar.is-loser:nth-child(5) { transition-delay: 0.36s; }
-.rh-bars.is-resolved .rh-bar.is-loser:nth-child(6) { transition-delay: 0.45s; }
-.rh-bars.is-resolved .rh-bar.is-loser:nth-child(7) { transition-delay: 0.54s; }
-.rh-bars.is-resolved .rh-bar.is-loser:nth-child(8) { transition-delay: 0.63s; }
-.rh-bars.is-resolved .rh-bar.is-loser:nth-child(9) { transition-delay: 0.72s; }
-.rh-bars.is-resolved .rh-bar.is-loser:nth-child(n+10) { transition-delay: 0.81s; }
 
 /* Leader tick on stacked bars: where this bar stands vs the current leader. */
 #rh-root[data-layout="stacked"] .rh-bar::before {
@@ -592,66 +576,8 @@ body.show-preview-bg {
     background: rgba(255, 255, 255, 0.7);
     z-index: 1;
     pointer-events: none;
-    transition: left 0.85s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-/* Status stamps */
-.rh-stamp-layer {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    pointer-events: none;
-    z-index: 30;
-}
-
-.rh-stamp {
-    padding: 8px 28px;
-    border-radius: 10px;
-    font-size: calc(var(--rh-font-size) * 2.15);
-    font-weight: 800;
-    letter-spacing: 0.08em;
-    color: #ffffff;
-    background: rgba(10, 12, 22, 0.85);
-    backdrop-filter: blur(var(--rh-blur));
-    opacity: 0;
-    transform: scale(2.3) rotate(-14deg) translateY(-10px);
-    transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.rh-stamp.is-active {
-    animation: rh-stamp-in 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.rh-stamp.is-exiting {
-    opacity: 0;
-    transform: scale(0.92) translateY(-6px);
-}
-
-@keyframes rh-stamp-in {
-    0% { opacity: 0; transform: scale(2.3) rotate(-14deg) translateY(-10px); }
-    55% { opacity: 1; transform: scale(0.96) rotate(-6deg) translateY(1px); }
-    75% { transform: scale(1.015) rotate(-4.5deg) translateY(0); }
-    100% { opacity: 1; transform: scale(1) rotate(-4deg) translateY(0); }
-}
-
-.rh-stamp-locked {
-    border: 2px solid rgba(236, 72, 153, 0.85);
-    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
-}
-
-.rh-stamp-paid {
-    border: 2px solid rgba(52, 211, 153, 0.9);
-    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
-}
-
-.rh-stamp-refunded {
-    border: 2px solid rgba(56, 189, 248, 0.85);
-    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+    /* No left transition (layout property): the tick repositions instantly
+       while the spring-driven fill carries the motion. */
 }
 
 /* Bettor popups */
@@ -713,73 +639,6 @@ body.show-preview-bg {
     transform-origin: bottom right;
 }
 
-.rh-bet-popup {
-    display: inline-flex;
-    align-items: center;
-    gap: 9px;
-    padding: 7px 14px 7px 8px;
-    border-radius: 999px;
-    background: rgba(13, 15, 28, 0.84);
-    backdrop-filter: blur(var(--rh-blur));
-    -webkit-backdrop-filter: blur(var(--rh-blur));
-    border: 1px solid color-mix(in srgb, var(--user-color, #ec4899) 55%, rgba(255, 255, 255, 0.16));
-    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
-    font-size: calc(var(--rh-font-size) * 0.82);
-    opacity: 0;
-    transform: translateY(var(--pop-rise, 14px)) scale(0.94);
-    transition: opacity 0.22s ease,
-                transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-/* Enter from the side the popup lives on: above-bars and top corners drop in. */
-#rh-root[data-popup-pos="above"] .rh-bet-popup,
-#rh-root[data-popup-pos="top-left"] .rh-bet-popup,
-#rh-root[data-popup-pos="top-right"] .rh-bet-popup {
-    --pop-rise: -14px;
-}
-}
-
-#rh-root[data-popup-style="compact"] .rh-bet-popup {
-    padding: 5px 11px 5px 6px;
-    font-size: calc(var(--rh-font-size) * 0.74);
-    border-radius: 10px;
-}
-
-#rh-root[data-popup-style="neon"] .rh-bet-popup {
-    background: linear-gradient(120deg, rgba(16, 16, 36, 0.94), color-mix(in srgb, var(--outcome-color, #ec4899) 16%, rgba(12, 14, 26, 0.94)));
-    border-width: 1.5px;
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35), 0 0 calc(14px * var(--rh-glow)) color-mix(in srgb, var(--outcome-color, #ec4899) 20%, transparent);
-}
-
-#rh-root[data-popup-style="cyber"] .rh-bet-popup {
-    border-radius: 4px 12px 4px 12px;
-    background: rgba(8, 12, 24, 0.94);
-    border: 1px solid color-mix(in srgb, var(--outcome-color, #00f0ff) 50%, rgba(255, 255, 255, 0.18));
-    border-left: 4px solid var(--user-color, #00f0ff);
-    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
-}
-
-#rh-root[data-popup-style="frosted"] .rh-bet-popup {
-    background: rgba(255, 255, 255, 0.16);
-    border: 1px solid rgba(255, 255, 255, 0.38);
-    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.2);
-}
-
-#rh-root[data-popup-style="pill-glow"] .rh-bet-popup {
-    background: linear-gradient(115deg,
-        color-mix(in srgb, var(--user-color, #ec4899) 30%, rgba(15, 17, 30, 0.9)),
-        color-mix(in srgb, var(--outcome-color, #38bdf8) 30%, rgba(15, 17, 30, 0.9)));
-    border: 1px solid rgba(255, 255, 255, 0.32);
-    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35), 0 0 calc(14px * var(--rh-glow)) color-mix(in srgb, var(--outcome-color, #ec4899) 18%, transparent);
-}
-
-#rh-root[data-popup-style="stacked-card"] .rh-bet-popup {
-    border-radius: 14px;
-    padding: 8px 14px 8px 10px;
-    background: rgba(12, 14, 26, 0.88);
-    border: 1px solid color-mix(in srgb, var(--outcome-color, #ec4899) 52%, rgba(255, 255, 255, 0.14));
-}
-
 #rh-root[data-popup-style="stacked-card"] .rh-bet-avatar-ring {
     width: 36px;
     height: 36px;
@@ -797,60 +656,8 @@ body.show-preview-bg {
     line-height: 1.2;
 }
 
-.rh-bet-popup.is-in {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-}
-
-.rh-bet-popup.is-out {
-    opacity: 0;
-    transform: translateY(-8px) scale(0.96);
-}
-
-/* Whale moment: a takeover-sized bet gets a bigger entrance. */
-.rh-bet-popup.is-whale {
-    border-width: 1.5px;
-}
-
-.rh-bet-popup.is-whale.is-in {
-    animation: rh-whale-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-@keyframes rh-whale-in {
-    0% { opacity: 0; transform: translateY(var(--pop-rise, 14px)) scale(0.9); }
-    60% { opacity: 1; transform: translateY(-2px) scale(1.04); }
-    100% { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-/* Staggered inner choreography once the popup lands. */
-.rh-bet-popup.is-in .rh-bet-avatar-ring {
-    animation: rh-pop-avatar 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.rh-bet-popup.is-in .rh-bet-amount {
-    animation: rh-pop-amount 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.06s both;
-}
-
-.rh-bet-popup.is-in .rh-bet-outcome {
-    animation: rh-pop-outcome 0.32s ease-out 0.12s both;
-}
-
-@keyframes rh-pop-avatar {
-    from { opacity: 0; transform: scale(0.7); }
-    to { opacity: 1; transform: scale(1); }
-}
-
-@keyframes rh-pop-amount {
-    from { opacity: 0.4; transform: scale(1.22); }
-    to { opacity: 1; transform: scale(1); }
-}
-
-@keyframes rh-pop-outcome {
-    from { opacity: 0; transform: translateX(5px); }
-    to { opacity: 1; transform: translateX(0); }
-}
-
 .rh-bet-avatar-ring {
+    position: relative;
     width: 28px;
     height: 28px;
     border-radius: 50%;
@@ -860,6 +667,21 @@ body.show-preview-bg {
     display: flex;
     align-items: center;
     justify-content: center;
+}
+
+/* Live-feed dot on the avatar: soft 2s pulse, glow via box-shadow halo. */
+.rh-bet-avatar-ring::after {
+    content: '';
+    position: absolute;
+    top: -1px;
+    right: -1px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #7fc79a;
+    border: 1.5px solid rgba(10, 12, 16, 0.9);
+    box-shadow: 0 0 6px rgba(127, 199, 154, 0.8);
+    animation: rh-live-dot 2s ease-in-out infinite;
 }
 
 .rh-bet-avatar {
@@ -915,13 +737,13 @@ body.show-preview-bg {
 }
 
 .rh-bet-outcome {
-    padding: 2px 9px;
+    padding: 2px 8px;
     border-radius: 999px;
     font-weight: 700;
     font-size: 0.9em;
-    color: #ffffff;
-    background: color-mix(in srgb, var(--outcome-color, #ec4899) 42%, rgba(0, 0, 0, 0.35));
-    border: 1px solid color-mix(in srgb, var(--outcome-color, #ec4899) 80%, transparent);
+    color: var(--outcome-color, #c08a2d);
+    background: transparent;
+    border: 1px solid var(--outcome-color, #c08a2d);
     max-width: 170px;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -936,16 +758,11 @@ body.show-preview-bg {
 }
 
 .rh-results-col:nth-child(2) {
-    animation-delay: 0.1s;
-}
-
-@keyframes rh-results-in {
-    from { opacity: 0; transform: translateY(6px); }
-    to { opacity: 1; transform: translateY(0); }
+    animation-delay: calc(0.1s * var(--motion-scale));
 }
 
 .rh-results-col {
-    animation: rh-results-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: rh-results-in var(--dur-quick) cubic-bezier(0.22, 1, 0.36, 1) both;
     background: rgba(12, 13, 24, 0.98);
     backdrop-filter: blur(var(--rh-blur));
     -webkit-backdrop-filter: blur(var(--rh-blur));
@@ -965,6 +782,7 @@ body.show-preview-bg {
 }
 
 .rh-winners-col .rh-results-heading { color: #6ee7b7; }
+
 .rh-losers-col .rh-results-heading { color: #fda4af; }
 
 .rh-results-list {
@@ -983,7 +801,7 @@ body.show-preview-bg {
     font-weight: 600;
     opacity: 0;
     transform: translateY(8px);
-    animation: rh-chip-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: rh-chip-in var(--dur-quick) cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .rh-result-chip.is-win {
@@ -1006,13 +824,6 @@ body.show-preview-bg {
 .rh-result-chip.is-loss .rh-result-delta {
     color: #fb7185;
     font-weight: 800;
-}
-
-@keyframes rh-chip-in {
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
 }
 
 .rh-preview-hint {
@@ -1040,21 +851,10 @@ body.show-preview-bg {
     font-size: 14px;
     font-weight: 500;
     opacity: 0;
-    transition: opacity 0.3s ease;
+    transition: opacity var(--dur-micro) ease;
     pointer-events: none;
 }
 
 #status-notice.visible {
     opacity: 1;
-}
-
-@media (prefers-reduced-motion: reduce) {
-    *,
-    *::before,
-    *::after {
-        animation-duration: 0.01ms !important;
-        animation-iteration-count: 1 !important;
-        transition-duration: 0.01ms !important;
-        scroll-behavior: auto !important;
-    }
 }

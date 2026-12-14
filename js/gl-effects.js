@@ -606,8 +606,10 @@ void main() {
             this._running = false;
             this._raf = 0;
             this._last = 0;
+            this._tickCount = 0;
             this._fluidDirty = false;
             this._fxDirty = false;
+            this._measureDirty = true;
             this._error = '';
 
             this._onVisibility = () => {
@@ -616,6 +618,7 @@ void main() {
             this._onResize = () => {
                 this._fluidDirty = true;
                 this._fxDirty = true;
+                this._measureDirty = true;
                 if (this.isActive) this._ensureLoop();
             };
             if (global.document && global.document.addEventListener) {
@@ -650,6 +653,10 @@ void main() {
                 fluidRunning: !!(this.fluid && this.fluid.wasMoving),
                 particles: this.fx ? this.fx.particles.length : 0,
                 crownVisible: !!(this.fx && this.fx.crown.visible),
+                // Size of the scissored FX box (backing px) last presented.
+                fxBox: this.fx && this.fx.lastBox
+                    ? [this.fx.lastBox.x1 - this.fx.lastBox.x0, this.fx.lastBox.y1 - this.fx.lastBox.y0]
+                    : null,
                 bars: this.fluid ? this.fluid.barCount : 0,
                 contextLost: this._contextLost,
                 error: this._error
@@ -756,6 +763,7 @@ void main() {
             }
             this._fluidDirty = true;
             this._fxDirty = true;
+            this._measureDirty = true;
             if (this.isActive) this._ensureLoop();
         }
 
@@ -830,6 +838,11 @@ void main() {
                     w: 0,
                     h: 0,
                     dpr: 1,
+                    cssW: 0,
+                    cssH: 0,
+                    bars: null,
+                    recollect: true,
+                    ro: null,
                     time: 0,
                     frames: 0,
                     barCount: 0,
@@ -855,6 +868,21 @@ void main() {
                 stage.insertBefore(canvas, this.engine.bars && this.engine.bars.parentNode === stage ? this.engine.bars : stage.firstChild);
                 this.fluid = owner;
                 this._fluidDirty = true;
+                this._measureDirty = true;
+                // The stage reflows (entry slide, wrap to a second row, layout
+                // change) without a kick: watch the canvas box so the cached
+                // geometry is refreshed instead of re-reading layout every frame.
+                if (typeof global.ResizeObserver === 'function') {
+                    try {
+                        owner.ro = new global.ResizeObserver(() => {
+                            if (this.fluid !== owner) return;
+                            this._measureDirty = true;
+                            this._fluidDirty = true;
+                            if (this.isActive) this._ensureLoop();
+                        });
+                        owner.ro.observe(canvas);
+                    } catch (error) { owner.ro = null; }
+                }
                 return true;
             } catch (error) {
                 this._error = String((error && error.message) || error);
@@ -867,6 +895,10 @@ void main() {
             if (!this.fluid) return;
             const owner = this.fluid;
             this.fluid = null;
+            if (owner.ro) {
+                try { owner.ro.disconnect(); } catch (error) { /* ignore */ }
+                owner.ro = null;
+            }
             try {
                 const gl = owner.gl;
                 if (owner.tex) gl.deleteTexture(owner.tex);
@@ -923,6 +955,7 @@ void main() {
                     dpr: 1,
                     cssW: 0,
                     cssH: 0,
+                    lastBox: null,
                     time: 0,
                     frames: 0,
                     hasContent: false,
@@ -930,6 +963,7 @@ void main() {
                     crown: {
                         visible: false,
                         hiding: false,
+                        flying: false,
                         x: 0,
                         y: 0,
                         vx: 0,
@@ -993,6 +1027,7 @@ void main() {
             if (!this.isActive) return;
             this._fluidDirty = true;
             this._fxDirty = true;
+            this._measureDirty = true;
             this._ensureLoop();
         }
 
@@ -1110,6 +1145,7 @@ void main() {
             if (anchor.color) c.color = parseColor(anchor.color);
             c.visible = true;
             c.hiding = false;
+            c.flying = true;
             this._fxDirty = true;
             this._ensureLoop();
         }
@@ -1154,12 +1190,17 @@ void main() {
             const dt = dtMs / 1000;
             const dtF = Math.min(2.5, dtMs / 16.667);
             let need = false;
+            // Layout is only read on frames where the DOM may have changed
+            // (a kick, a resize, the canvas ResizeObserver) - never per frame.
+            const measure = this._measureDirty;
+            this._measureDirty = false;
+            this._tickCount += 1;
             try {
                 if (this.fluid && this.features.fluid) {
-                    need = this._stepFluid(dt, now) || need;
+                    need = this._stepFluid(dt, measure) || need;
                 }
                 if (this.fx && (this.features.confetti || this.features.objects)) {
-                    need = this._stepFx(dt, dtF, now) || need;
+                    need = this._stepFx(dt, dtF, now, measure) || need;
                 }
             } catch (error) {
                 this._fail(error);
@@ -1176,11 +1217,22 @@ void main() {
 
         /* ---- fluid ---------------------------------------------------- */
 
-        _resizeFluid(f) {
+        _resizeFluid(f, measure) {
             const canvas = f.canvas;
-            const cw = canvas.clientWidth;
-            const ch = canvas.clientHeight;
-            if (cw < 2 || ch < 2) return false;
+            // clientWidth/clientHeight force a synchronous style+layout flush;
+            // read them only when the DOM may have changed (measure) or when
+            // we have no cached size yet. Between kicks the CSS box is stable.
+            if (measure || !f.cssW) {
+                f.cssW = canvas.clientWidth;
+                f.cssH = canvas.clientHeight;
+                f.recollect = true;
+            }
+            const cw = f.cssW;
+            const ch = f.cssH;
+            if (cw < 2 || ch < 2) {
+                f.cssW = 0;
+                return false;
+            }
             const dpr = Math.min(global.devicePixelRatio || 1, 1.5);
             const w = Math.max(2, Math.round(cw * dpr));
             const h = Math.max(2, Math.round(ch * dpr));
@@ -1193,6 +1245,7 @@ void main() {
                 ensureTarget(f.gl, f, w, h);
                 f.dpr = dpr;
                 this._fluidDirty = true;
+                f.recollect = true;
             }
             return true;
         }
@@ -1250,12 +1303,21 @@ void main() {
             return out;
         }
 
-        _stepFluid(dt) {
+        _stepFluid(dt, measure) {
             const f = this.fluid;
             if (!f) return false;
             if (!this.engine || !this.engine.bars) return false;
-            if (!this._resizeFluid(f)) return false;
-            const bars = this._collectBars(f);
+            if (!this._resizeFluid(f, measure)) return false;
+            // Bar rects, fill targets and colours only change when the engine
+            // re-renders (kick) or the stage reflows (ResizeObserver), so the
+            // collected geometry is reused across animation frames instead of
+            // forcing getBoundingClientRect + style reads 60 times a second.
+            let bars = f.bars;
+            if (!bars || f.recollect) {
+                bars = this._collectBars(f);
+                f.bars = bars;
+                f.recollect = false;
+            }
             f.barCount = bars.length;
             if (!bars.length) {
                 if (f.hasContent) {
@@ -1372,7 +1434,7 @@ void main() {
             return true;
         }
 
-        _stepCrown(c, dt, dpr) {
+        _stepCrown(c, dt, dpr, measure) {
             if (!c.visible) return false;
             let moving = false;
             if (c.hiding) {
@@ -1381,11 +1443,17 @@ void main() {
                     c.alpha = 0;
                     c.visible = false;
                     c.hiding = false;
+                    c.flying = false;
                     return false;
                 }
                 return true;
             }
-            if (c.el) {
+            // Follow the title while the crown is in flight (entry slide-in,
+            // reflow, leader change) but do not force a getBoundingClientRect
+            // layout flush on every settled frame: layout frames (kick /
+            // resize / ResizeObserver) always re-measure, and in-flight frames
+            // re-measure every other frame.
+            if (c.el && (measure || (c.flying && (this._tickCount & 1) === 0))) {
                 const pt = this._crownAnchor(c, dpr || 1);
                 if (pt) {
                     c.tx = pt.x;
@@ -1423,17 +1491,18 @@ void main() {
             } else {
                 c.spinVel = 0;
             }
+            c.flying = moving;
             return moving;
         }
 
-        _stepFx(dt, dtF) {
+        _stepFx(dt, dtF, now, measure) {
             const fx = this.fx;
             if (!fx) return false;
             if (!this._resizeFx(fx)) return false;
             fx.time += dt;
 
             const c = fx.crown;
-            const crownMoving = this._stepCrown(c, dt, fx.dpr);
+            const crownMoving = this._stepCrown(c, dt, fx.dpr, measure);
 
             const list = fx.particles;
             for (let i = list.length - 1; i >= 0; i -= 1) {
@@ -1471,8 +1540,73 @@ void main() {
             return crownMoving || particlesAlive;
         }
 
+        // Bounding box (canvas backing pixels, top-left origin) of everything
+        // the FX pass draws, padded for the post chain's bloom radius. Null
+        // when the canvas should be empty.
+        _fxBox(fx) {
+            const c = fx.crown;
+            const hasCrown = c.visible && c.alpha > 0.01;
+            const list = fx.particles;
+            if (!hasCrown && !list.length) return null;
+            let x0 = Infinity;
+            let y0 = Infinity;
+            let x1 = -Infinity;
+            let y1 = -Infinity;
+            const add = (px, py, r) => {
+                if (px - r < x0) x0 = px - r;
+                if (py - r < y0) y0 = py - r;
+                if (px + r > x1) x1 = px + r;
+                if (py + r > y1) y1 = py + r;
+            };
+            if (hasCrown) {
+                // uScale is 34 * scale * dpr * anchorScale; mesh radius ~0.45
+                // and perspective adds up to ~16% - pad generously.
+                const uScale = 34 * c.scale * fx.dpr * (c.anchorScale || 1);
+                add(c.x, c.y, uScale * 0.85 + 10);
+            }
+            for (let i = 0; i < list.length; i += 1) {
+                const p = list[i];
+                const r = Math.max(p.hw, p.hh) * 2 * fx.dpr + 10;
+                add(p.x * fx.dpr, p.y * fx.dpr, r);
+            }
+            // Post taps reach ~10px (bloom) + ~3px (CA) + haze; 24px covers it.
+            const pad = 24;
+            x0 = Math.max(0, Math.floor(x0 - pad));
+            y0 = Math.max(0, Math.floor(y0 - pad));
+            x1 = Math.min(fx.w, Math.ceil(x1 + pad));
+            y1 = Math.min(fx.h, Math.ceil(y1 + pad));
+            if (x1 <= x0 || y1 <= y0) return null;
+            return { x0, y0, x1, y1 };
+        }
+
         _renderFx(fx) {
             const gl = fx.gl;
+            const box = this._fxBox(fx);
+            // Union with the previous frame's box so pixels the content has
+            // left behind are cleared too.
+            let x0 = box ? box.x0 : Infinity;
+            let y0 = box ? box.y0 : Infinity;
+            let x1 = box ? box.x1 : -Infinity;
+            let y1 = box ? box.y1 : -Infinity;
+            const prev = fx.lastBox;
+            if (prev) {
+                x0 = Math.min(x0, prev.x0);
+                y0 = Math.min(y0, prev.y0);
+                x1 = Math.max(x1, prev.x1);
+                y1 = Math.max(y1, prev.y1);
+            }
+            if (!(x1 > x0 && y1 > y0)) {
+                fx.lastBox = null;
+                return;
+            }
+            // Scissor both the content pass and the post pass to that box. The
+            // FX canvas is full-viewport, and grading all 2-3M pixels every
+            // frame for an 80px crown was what dragged the frame rate down:
+            // the post quad still spans the viewport, but only the box's
+            // fragments run.
+            gl.enable(gl.SCISSOR_TEST);
+            gl.scissor(x0, fx.h - y1, x1 - x0, y1 - y0);
+
             gl.bindFramebuffer(gl.FRAMEBUFFER, fx.fbo);
             gl.viewport(0, 0, fx.w, fx.h);
             gl.clearColor(0, 0, 0, 0);
@@ -1488,6 +1622,8 @@ void main() {
             gl.viewport(0, 0, fx.w, fx.h);
             gl.clear(gl.COLOR_BUFFER_BIT);
             this._drawPost(fx, this.features.post ? this.strength : 0);
+            gl.disable(gl.SCISSOR_TEST);
+            fx.lastBox = box;
         }
 
         _drawCrown(fx) {
@@ -1589,12 +1725,14 @@ void main() {
         _clearFxCanvas(fx) {
             try {
                 const gl = fx.gl;
+                gl.disable(gl.SCISSOR_TEST);
                 gl.bindFramebuffer(gl.FRAMEBUFFER, fx.fbo);
                 gl.viewport(0, 0, fx.w, fx.h);
                 gl.clearColor(0, 0, 0, 0);
                 gl.clear(gl.COLOR_BUFFER_BIT);
                 gl.bindFramebuffer(gl.FRAMEBUFFER, null);
                 gl.clear(gl.COLOR_BUFFER_BIT);
+                fx.lastBox = null;
             } catch (error) { /* context lost */ }
         }
 
@@ -1688,6 +1826,7 @@ void main() {
             if (owner.postView.w !== w || owner.postView.h !== h || !owner.postView.fbo) {
                 ensureTarget(gl, owner.postView, w, h);
             }
+            gl.disable(gl.SCISSOR_TEST);
             this._drawPost(owner, this.features.post ? this.strength : 0, owner.postView.fbo);
             const pre = new Uint8Array(w * h * 4);
             const post = new Uint8Array(w * h * 4);

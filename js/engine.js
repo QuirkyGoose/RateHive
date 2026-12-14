@@ -1286,18 +1286,31 @@
         setTimer(text, state, progress) {
             const closing = Boolean(this.config.timerClosingNote) && (state === 'urgent' || state === 'critical');
             [this.headerTimer, this.floatingTimer].forEach(timerEl => {
+                // Skip no-op writes: this runs every 500ms, and assigning the
+                // same textContent/style still mutates the DOM and dirties
+                // layout for no visual change.
                 const valueEl = timerEl.querySelector('.rh-timer-value');
-                if (valueEl) valueEl.textContent = text;
-                else timerEl.textContent = text;
+                if (valueEl) {
+                    if (valueEl.textContent !== text) valueEl.textContent = text;
+                } else if (timerEl.textContent !== text) {
+                    timerEl.textContent = text;
+                }
                 const noteEl = timerEl.querySelector('.rh-timer-note');
                 if (noteEl) {
-                    noteEl.textContent = closing ? 'CLOSING SOON' : '';
+                    const note = closing ? 'CLOSING SOON' : '';
+                    if (noteEl.textContent !== note) noteEl.textContent = note;
                     noteEl.classList.toggle('is-on', closing);
                 }
-                if (state) timerEl.dataset.state = state;
-                else delete timerEl.dataset.state;
+                if (state) {
+                    if (timerEl.dataset.state !== state) timerEl.dataset.state = state;
+                } else if (timerEl.dataset.state !== undefined) {
+                    delete timerEl.dataset.state;
+                }
                 if (progress !== undefined) {
-                    timerEl.style.setProperty('--timer-progress', clamp(Number(progress) || 0, 0, 1).toFixed(3));
+                    const next = clamp(Number(progress) || 0, 0, 1).toFixed(3);
+                    if (timerEl.style.getPropertyValue('--timer-progress') !== next) {
+                        timerEl.style.setProperty('--timer-progress', next);
+                    }
                 }
             });
         }

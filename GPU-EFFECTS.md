@@ -80,6 +80,22 @@ The layer is built around "render on demand, stop at rest":
   cover)`), so bloom, aberration and haze never leak into the transparent
   gutter around the capsules. The FX canvas (full-viewport crown/confetti)
   keeps `uScale = 1, uMask = 0`.
+- **No per-frame layout reads.** The fluid loop used to read
+  `clientWidth`/`getBoundingClientRect` and computed styles on every animation
+  frame, forcing a synchronous style+layout flush 60 times a second. Now
+  `_resizeFluid`/`_collectBars` only measure on *layout frames* — a `kick()`
+  (every engine render), a window resize, or the canvas `ResizeObserver` (stage
+  entry/reflow/wrap) — and animation frames reuse the cached canvas box, bar
+  rects, fill targets and colours. The crown anchor is re-measured on layout
+  frames plus every other in-flight frame, never once the crown has settled.
+  Measured in headless Chrome: fluid tick 1.4–1.6 ms → **0.07 ms/frame**;
+  `_collectBars` once per update instead of once per frame.
+- **Scissored FX pass.** The FX canvas is full-viewport, but the content pass
+  and its post chain are scissored (`gl.SCISSOR_TEST`) to the padded bounding
+  box of the crown/confetti, unioned with the previous frame's box so pixels
+  the content left behind are cleared. A settled crown shades ~103×67 px of a
+  1400×900 canvas (~0.5%) instead of grading all 1.3–2.8M pixels every frame.
+  `state.fxBox` reports the last box's `[width, height]`.
 - **No always-on grain over the screen.** Post effects only grade pixels the
   GL layer itself drew; transparent areas stay transparent, so nothing tints
   the gameplay behind a transparent OBS Browser Source.
@@ -197,6 +213,12 @@ and dashboard in headless Chromium:
   chain stays inside the capsule silhouettes (`capturePost('fluid')`: zero
   pixels with alpha where the fluid left alpha 0) at a strip-scale offset
   factor (< 0.6), while full-size bars keep scale 1;
+- performance guards (in `new-features.cjs`): bar geometry is collected once
+  per update, not once per frame (wraps `_collectBars`, expects 1 call over
+  60+ fluid frames); the full-viewport FX post pass is scissored to the
+  content box (`state.fxBox` ≤ 12% of the canvas area with a settled crown);
+  the percentage chip drops the CSS goo filter in the strip and with the GPU
+  fluid on;
 - `full`: both canvases, 3D crown pixels at the leader title anchor, SVG flyer
   hidden, win burst on the GPU layer with the 2D canvas left empty, confetti
   dies out and the loop stops with the crown retained, `clearAll()` empties
@@ -215,4 +237,5 @@ chain into a scratch target and returns coverage stats, the `uScale` it ran at,
 and how many pixels gained alpha where the pre-post target was transparent
 (`outside`); `probe('fluid'|'fx', x, y)` returns RGBA at
 a canvas-local CSS pixel; `state` returns mode, renderer, software flag,
-features, frame counters, particle count and crown visibility.
+features, frame counters, particle count, crown visibility and `fxBox` (last
+scissored FX box size in backing pixels).

@@ -471,7 +471,15 @@ pieces of DOM paint while its contexts are alive, via `data-gl-*` attributes on
   chromatic aberration fades out below full bar height, and on the fluid pass
   the output is clipped to the fluid's own coverage (`uMask`) — so the 22px
   edge-strip capsules grade proportionally and nothing paints into the gutter
-  around them; full-size bars run at scale 1 as before.
+  around them; full-size bars run at scale 1 as before. The FX pass (crown /
+  confetti on a full-viewport canvas) scissors both its content pass and its
+  post chain to the padded content box, so the grade only runs where something
+  was drawn.
+- **CSS liquid goo chip vs. GPU fluid** — the CSS liquid's `#rh-goo-text`
+  filter (blur + alpha threshold) is tuned for 50px bars; in the edge strip's
+  10px percentage it smears the glyphs, and with the GPU fluid on the CSS
+  liquid it belongs to is hidden anyway. `gl-effects.css` turns it off for
+  `[data-layout="edge"]` and `[data-gl-fluid="on"]`.
 - **3D confetti** (`data-gl-confetti="on"`, `full` only) — `fireConfetti()` in
   `engine.js` routes start/win/whale bursts to GPU particles instead of the 2D
   canvas. Each piece is a quad rotated on three axes in the vertex shader,

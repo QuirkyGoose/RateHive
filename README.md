@@ -80,7 +80,9 @@ heavier effects, all **off by default**:
   GL layer drew, so transparent areas over gameplay stay clean. Offsets scale
   with bar height and the result is clipped to the fluid's own silhouette, so
   the 22px edge-strip capsules get a proportional grade (no bloom halo in the
-  gutter, no rainbow fringe on the liquid edge).
+  gutter, no rainbow fringe on the liquid edge). The loop reads layout once
+  per update (never per animation frame) and the full-viewport FX pass is
+  scissored to the crown/confetti box, keeping animation cheap.
 - **3D confetti** — perspective-tumbling GPU pieces with two-sided lighting,
   replacing the 2D canvas bursts in `full` mode.
 - **3D crown** — a lit crown mesh that springs between leaders, replacing the

@@ -82,5 +82,15 @@
     visibility: hidden !important;
 }
 
+/* The CSS liquid's gooey percentage chip (blur + alpha threshold) is tuned
+   for 50px bars. In the edge strip its 10px type smears into blobs, and once
+   the WebGL fluid replaces the CSS liquid the filter is both out of place and
+   a per-update SVG rasterisation over the changing percentage - so it is off
+   for the strip and whenever the GPU fluid is driving the bars. */
+#rh-root[data-layout="edge"] .rh-outcome-pct,
+#rh-root[data-gl-fluid="on"] .rh-outcome-pct {
+    filter: none;
+}
+
 /* Reduced motion is already handled by the engine (mode "reduced" keeps the
    CSS path, whose own reduced-motion rules apply). Nothing to override here. */

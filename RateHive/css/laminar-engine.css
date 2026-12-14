@@ -440,9 +440,10 @@
     animation: rh-sheen-sweep calc(var(--dur-base) * 1.08) cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Winner: one-shot specular sweep (transform/opacity only). */
+/* Winner: one-shot specular sweep (transform/opacity only). Delayed to ride
+   the surge of the winner pop rather than racing it. */
 .rh-bar.is-winner .rh-bar-sheen {
-    animation: rh-sheen-sweep var(--dur-celebration) cubic-bezier(0.22, 1, 0.36, 1) calc(0.15s * var(--motion-scale)) both;
+    animation: rh-sheen-sweep var(--dur-celebration) cubic-bezier(0.22, 1, 0.36, 1) calc(0.55s * var(--motion-scale)) both;
 }
 
 @keyframes rh-sheen-sweep {
@@ -489,6 +490,89 @@
     0% { transform: scale(1); }
     35% { transform: scale(1.02); }
     100% { transform: scale(1); }
+}
+
+/* ---- Overtake -------------------------------------------------------------
+   When the lead changes hands the new leader runs its scale pulse with a
+   white light sweep across the glow layer, while the dethroned row flashes
+   cold for a beat as the crown leaves it. The crown's own spring flight is
+   the third beat of the same moment. */
+.rh-bar.is-new-leader .rh-bar-glow {
+    animation: rh-overtake-glow calc(var(--dur-base) * 1.15) cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes rh-overtake-glow {
+    0% { opacity: 0; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.9), inset 0 0 30px rgba(255, 255, 255, 0.3); }
+    35% { opacity: 1; }
+    100% { opacity: 0; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0), inset 0 0 30px rgba(255, 255, 255, 0); }
+}
+
+.rh-bar.is-dethroned {
+    animation: rh-dethroned calc(var(--dur-base) * 0.9) cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes rh-dethroned {
+    0% { filter: saturate(1) brightness(1); }
+    30% { filter: saturate(0.5) brightness(0.82); }
+    100% { filter: saturate(1) brightness(1); }
+}
+
+/* ---- Photo finish ---------------------------------------------------------
+   data-photo-finish="on" is raised by the engine for the last 15s of a live
+   prediction when the top two options are within 8 points of share, and the
+   runner-up carries .is-challenger. Both rows breathe on a slow pulse of the
+   glow layer only (opacity, no layout, no fill repaint) and the challenger's
+   rim warms to amber. Everything is driven by state, so lock, resolve or a
+   new prediction switches it off without a timer. */
+#rh-root[data-photo-finish="on"] .rh-bar.is-leader .rh-bar-glow,
+#rh-root[data-photo-finish="on"] .rh-bar.is-challenger .rh-bar-glow {
+    animation: rh-photo-pulse calc(0.9s * var(--motion-scale)) ease-in-out infinite alternate;
+}
+
+#rh-root[data-photo-finish="on"] .rh-bar.is-challenger {
+    border-color: rgba(245, 158, 11, 0.72);
+}
+
+#rh-root[data-photo-finish="on"] .rh-bar.is-challenger .rh-bar-glow {
+    box-shadow: inset 0 0 0 1.5px rgba(245, 158, 11, 0.78), inset 0 0 20px rgba(245, 158, 11, 0.22);
+}
+
+@keyframes rh-photo-pulse {
+    from { opacity: 0.2; }
+    to { opacity: 0.95; }
+}
+
+/* ---- Whale surge ----------------------------------------------------------
+   A single bet that moves the bar hard: the sheen sweeps the capsule like a
+   ripple running up the liquid while the row gives a short upward bump. The
+   fill itself is already sloshing from the Laminar impulse that the level
+   change kicked. */
+.rh-bar.is-whale-surge {
+    animation: rh-whale-bump calc(var(--dur-base) * 1.05) var(--spring-soft);
+}
+
+.rh-bar.is-whale-surge .rh-bar-sheen {
+    animation: rh-sheen-sweep calc(var(--dur-slow) * 1.1) cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes rh-whale-bump {
+    0% { transform: scale(1); }
+    30% { transform: scale(1.045); }
+    100% { transform: scale(1); }
+}
+
+/* ---- Ranked-layout reorder (leaderboard, spotlight) -----------------------
+   The engine measures before and after reordering the DOM, inverts the move
+   with the independent `translate` property (so a running pulse or winner
+   pop, which own `transform`, keeps going), and releases to zero here. */
+.rh-bar.is-reordering {
+    transition: translate var(--dur-base) var(--spring-soft);
+    will-change: translate;
+}
+
+@keyframes rh-note-blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
 }
 
 @keyframes rh-crown-pop {
@@ -595,12 +679,19 @@
 
 .rh-bar.is-winner .rh-bar-glow {
     opacity: 1;
+    /* The gold arrives after the stamp and the losers' dim, on the beat the
+       winner starts to surge. */
+    transition-delay: calc(0.25s * var(--motion-scale));
 }
 
 .rh-bar.is-winner {
     border-color: rgba(250, 204, 21, 0.8);
     transform: translateY(-2px);
-    animation: rh-winner-pop var(--dur-hero) var(--spring-elastic) both;
+    /* Winner choreography, beat 2 of 4: stamp (t=0) -> losers dim on their
+       stagger -> the winner surges here at 0.3s -> crown (0.52s), confetti
+       (0.76s), results (1.15s) are timed by the engine. `both` holds the
+       starting frame during the delay, which is the resting pose. */
+    animation: rh-winner-pop var(--dur-hero) var(--spring-elastic) calc(0.3s * var(--motion-scale)) both;
 }
 
 @keyframes rh-winner-pop {
@@ -944,8 +1035,27 @@
     .rh-bars.is-entering .rh-bar,
     .rh-bar.is-winner,
     .rh-bar.is-loser,
-    .rh-bar.is-pulsing {
+    .rh-bar.is-pulsing,
+    .rh-bar.is-new-leader,
+    .rh-bar.is-dethroned,
+    .rh-bar.is-whale-surge,
+    .rh-timer-note.is-on {
         animation: none !important;
+    }
+
+    /* Photo finish and overtake are light pulses, not motion - but they are
+       still flicker, so they go too. */
+    #rh-root[data-photo-finish="on"] .rh-bar.is-leader .rh-bar-glow,
+    #rh-root[data-photo-finish="on"] .rh-bar.is-challenger .rh-bar-glow,
+    .rh-bar.is-new-leader .rh-bar-glow,
+    .rh-bar.is-whale-surge .rh-bar-sheen,
+    .rh-bar.is-winner .rh-bar-sheen {
+        animation: none !important;
+    }
+
+    /* Ranked-layout reorder lands in place instead of gliding. */
+    .rh-bar.is-reordering {
+        transition: none !important;
     }
 
     .rh-timer-pill::after,

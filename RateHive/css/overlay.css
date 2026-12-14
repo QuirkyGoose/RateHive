@@ -10,7 +10,31 @@
      css/laminar-engine.css    physics & fluidity
    ========================================================================== */
 
-@import url('https://fonts.googleapis.com/css2?family=Anton&family=Bangers&family=Bebas+Neue&family=Chakra+Petch:wght@500;600;700&family=Francois+One&family=Fredoka:wght@500;600;700&family=JetBrains+Mono:wght@500;700&family=Montserrat:wght@600;700;800&family=Orbitron:wght@600;700;800&family=Outfit:wght@400;500;600;700;800&family=Poppins:wght@500;600;700&family=Press+Start+2P&family=Rajdhani:wght@600;700&family=Righteous&family=Rubik:wght@500;600;700&family=Silkscreen:wght@400;700&family=Space+Grotesk:wght@500;600;700&family=Wallpoet&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Anton&family=Bangers&family=Bebas+Neue&family=Chakra+Petch:wght@500;600;700&family=Francois+One&family=Fredoka:wght@500;600;700&family=JetBrains+Mono:wght@500;700&family=Montserrat:wght@600;700;800&family=Orbitron:wght@600;700;800&family=Poppins:wght@500;600;700&family=Press+Start+2P&family=Rajdhani:wght@600;700&family=Righteous&family=Rubik:wght@500;600;700&family=Silkscreen:wght@400;700&family=Space+Grotesk:wght@500;600;700&family=Wallpoet&display=swap');
+
+/* Default family, self-hosted. Outfit ships with the site (variable woff2,
+   SIL Open Font License) so the default look never depends on Google Fonts
+   being reachable - OBS on a restricted network, or a machine where the CDN
+   is blocked, keeps the intended type instead of silently falling back to a
+   system sans. The other 17 families are still fetched on demand; paths are
+   relative to css/. */
+@font-face {
+    font-family: 'Outfit';
+    font-style: normal;
+    font-weight: 100 900;
+    font-display: swap;
+    src: url('../fonts/outfit-latin-ext.woff2') format('woff2');
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+    font-family: 'Outfit';
+    font-style: normal;
+    font-weight: 100 900;
+    font-display: swap;
+    src: url('../fonts/outfit-latin.woff2') format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
 
 :root {
     /* Declare the page dark so Chromium never auto-darkens the overlay:
@@ -275,6 +299,47 @@ body {
 
 /* Urgency is a light state, not structure: the amber rim, the warm text, the
    glow and the chase speed all live in luminous-engine.css. */
+
+/* Countdown ring and "closing soon" note. The ring is a real child element
+   (the pill's ::before and ::after are already the rim glow and the chase
+   streak). Geometry and mask live here; the conic colours are light, so they
+   are declared in luminous-engine.css. --timer-progress (1 = full time left)
+   is written on both timer elements by the engine on every tick. */
+.rh-timer-ring {
+    display: none;
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 2px;
+    pointer-events: none;
+    z-index: 0;
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+}
+
+#rh-root[data-timer-ring="on"] .rh-timer-ring {
+    display: block;
+}
+
+.rh-timer-value,
+.rh-timer-note {
+    position: relative;
+    z-index: 1;
+}
+
+.rh-timer-note {
+    display: none;
+    margin-right: 0.55em;
+    font-size: 0.56em;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    color: #fde68a;
+}
+
+.rh-timer-note.is-on {
+    display: inline;
+    animation: rh-note-blink 1s ease-in-out infinite;
+}
 
 /* Outcome bars */
 .rh-bars {
@@ -721,6 +786,192 @@ body {
        while the spring-driven fill carries the motion. */
 }
 
+/* ---- Rank badge ----------------------------------------------------------
+   Only the leaderboard layout shows it. It sits in .rh-bar-left ahead of the
+   crown slot; the engine writes the 1-based rank from the live standings. */
+.rh-rank {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.9em;
+    height: 1.9em;
+    padding: 0 0.4em;
+    border-radius: 999px;
+    font-size: calc(var(--rh-font-size) * 0.72);
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    background: rgba(6, 8, 12, 0.78);
+    color: #f8fafc;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    flex-shrink: 0;
+}
+
+.rh-rank::before {
+    content: '#';
+    opacity: 0.65;
+    margin-right: 0.06em;
+}
+
+/* ---- Tug-of-war ----------------------------------------------------------
+   One capsule, split between the options in proportion to their share: each
+   .rh-bar becomes a segment whose flex-grow IS --fill-ratio, so the bar
+   itself is the fill and the inner fill layer is switched off. The small
+   floor (0.04) keeps a zero-point option visible as a stub instead of
+   collapsing to nothing. Labels sit inside their segment, title + share
+   only; the compactest layout for the common 2-option prediction. */
+#rh-root[data-layout="tug"] .rh-bars {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    gap: 4px;
+    height: var(--rh-bar-height);
+}
+
+#rh-root[data-layout="tug"] .rh-bar {
+    flex: max(var(--fill-ratio, 0), 0.04) 1 0;
+    min-width: 0;
+    height: 100%;
+    background: linear-gradient(180deg, var(--bar-color-light, var(--bar-color, #ec4899)) 0%, var(--bar-color, #ec4899) 45%, var(--bar-color-dark, #9d174d) 100%);
+    border-color: rgba(255, 255, 255, 0.34);
+}
+
+#rh-root[data-layout="tug"] .rh-bar-fill,
+#rh-root[data-layout="tug"] .rh-crown-fly {
+    display: none;
+}
+
+#rh-root[data-layout="tug"] .rh-bar-content,
+#rh-root[data-layout="tug"][data-option-lines="two-line"] .rh-bar-content {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 0 12px;
+}
+
+#rh-root[data-layout="tug"] .rh-bar-left {
+    flex: 0 1 auto;
+    width: auto;
+    min-width: 0;
+}
+
+#rh-root[data-layout="tug"] .rh-bar-right {
+    width: auto;
+    flex: none;
+    justify-content: flex-end;
+    flex-wrap: nowrap;
+}
+
+#rh-root[data-layout="tug"] .rh-outcome-users,
+#rh-root[data-layout="tug"] .rh-outcome-points {
+    display: none;
+}
+
+#rh-root[data-layout="tug"] .rh-outcome-pct {
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.32);
+    margin-left: 0;
+    background: rgba(0, 0, 0, 0.26);
+}
+
+/* The inline crown slot reserves an indent on the leader; inside a centred
+   segment that indent reads as a stray gap, and the flying crown is off. */
+#rh-root[data-layout="tug"] .rh-bar.is-leader .rh-winner-crown,
+#rh-root[data-layout="tug"] .rh-bar.is-winner .rh-winner-crown {
+    display: none;
+}
+
+/* ---- Leaderboard ---------------------------------------------------------
+   Full-width rows ordered by points, with a rank badge on each row. The
+   engine reorders the DOM to match the standings (FLIP glide on change), so
+   here there is only box sizing. The fill stays the pot share, as stacked. */
+#rh-root[data-layout="leaderboard"] .rh-bars {
+    flex-direction: column;
+}
+
+#rh-root[data-layout="leaderboard"] .rh-bar {
+    width: 100%;
+    height: var(--rh-bar-height);
+}
+
+#rh-root[data-layout="leaderboard"][data-option-lines="two-line"] .rh-bar {
+    height: max(var(--rh-bar-height), calc(var(--rh-font-size) * 2.85 + 18px));
+}
+
+#rh-root[data-layout="leaderboard"] .rh-rank {
+    display: inline-flex;
+}
+
+#rh-root[data-layout="leaderboard"] .rh-bar.is-leader .rh-rank {
+    color: #fde68a;
+    border-color: rgba(250, 204, 21, 0.6);
+}
+
+/* ---- Spotlight -----------------------------------------------------------
+   The leader gets a tall row of its own; every other option becomes a
+   compact chip sharing the row underneath. The engine keeps the leader as
+   the first child and the chasers sorted by points, so a lead change is a
+   FLIP reorder. With no votes yet there is no leader and every option sits
+   as an equal chip in one row. */
+:root {
+    --rh-spot-height: calc(var(--rh-bar-height) * 2.15);
+}
+
+#rh-root[data-layout="spotlight"] .rh-bars {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: var(--rh-bar-gap);
+}
+
+#rh-root[data-layout="spotlight"] .rh-bar.is-leader {
+    flex: 1 0 100%;
+    height: var(--rh-spot-height);
+}
+
+#rh-root[data-layout="spotlight"] .rh-bar:not(.is-leader) {
+    flex: 1 1 0;
+    min-width: 0;
+    height: var(--rh-bar-height);
+}
+
+#rh-root[data-layout="spotlight"] .rh-bar:not(.is-leader) .rh-bar-content,
+#rh-root[data-layout="spotlight"][data-option-lines="two-line"] .rh-bar:not(.is-leader) .rh-bar-content {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 0;
+    padding: 0 10px;
+}
+
+#rh-root[data-layout="spotlight"] .rh-bar:not(.is-leader) .rh-bar-left {
+    flex: 0 1 auto;
+    width: auto;
+    min-width: 0;
+}
+
+#rh-root[data-layout="spotlight"] .rh-bar:not(.is-leader) .rh-bar-right {
+    width: auto;
+    flex: none;
+    justify-content: flex-end;
+    flex-wrap: nowrap;
+}
+
+#rh-root[data-layout="spotlight"] .rh-bar:not(.is-leader) .rh-outcome-users,
+#rh-root[data-layout="spotlight"] .rh-bar:not(.is-leader) .rh-outcome-points,
+#rh-root[data-layout="spotlight"] .rh-bar:not(.is-leader) .rh-winner-crown {
+    display: none;
+}
+
+#rh-root[data-layout="spotlight"] .rh-bar:not(.is-leader) .rh-outcome-pct {
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.32);
+    margin-left: 0;
+    background: rgba(0, 0, 0, 0.26);
+}
+
 /* Bettor popups */
 .rh-popups-inline {
     display: flex;
@@ -841,6 +1092,12 @@ body {
     font-weight: 800;
     font-size: 0.85em;
     color: #fff;
+}
+
+/* "Show avatars" off: the ring (avatar, coloured rim and live dot) goes, the
+   text keeps its full width. */
+#rh-root[data-popup-avatars="off"] .rh-bet-avatar-ring {
+    display: none;
 }
 
 .rh-bet-body {

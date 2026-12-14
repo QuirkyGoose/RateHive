@@ -48,11 +48,12 @@
             synth: { type: 'sine', notes: [[392.0, 0], [311.13, 0.14]] }
         },
         whale: {
-            // No sample on purpose: the whale sting belongs to a popup, not to a
-            // prediction state, and the synthesized sparkle already matches the
-            // confetti that fires with it.
-            file: null,
-            gain: 0,
+            // Belongs to a popup rather than a prediction state. The sample is
+            // RateHive's own four-note glass sparkle (A5-D6-G6-D7, stereo),
+            // so routing it to `sample` needs no third-party asset; the synth
+            // recipe below stays the default and the fallback.
+            file: 'whale.wav',
+            gain: 0.5,
             synth: { type: 'triangle', notes: [[880.0, 0], [1174.66, 0.08], [1567.98, 0.16]] }
         }
     };

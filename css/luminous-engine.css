@@ -397,6 +397,27 @@ body.preview-checker {
     --chase-dur: 0.9s;
 }
 
+/* Countdown ring (structure and mask in overlay.css). The ring is light, so
+   its conic sweep lives here: --timer-progress goes 1 -> 0 over the
+   prediction window, the remaining arc is drawn in the accent colour and the
+   elapsed rest is a dim track. Urgent and critical warm it to amber/red,
+   matching the rim and text urgency above. */
+#rh-root[data-timer-ring="on"] .rh-timer-ring {
+    background: conic-gradient(from -90deg,
+        var(--ring-color, #f472b6) calc(var(--timer-progress, 1) * 360deg),
+        rgba(255, 255, 255, 0.14) 0);
+}
+
+#rh-root[data-timer-ring="on"] .rh-timer-pill[data-state="urgent"] .rh-timer-ring,
+#rh-root[data-timer-ring="on"] .rh-floating-timer[data-state="urgent"] .rh-timer-ring {
+    --ring-color: #f59e0b;
+}
+
+#rh-root[data-timer-ring="on"] .rh-timer-pill[data-state="critical"] .rh-timer-ring,
+#rh-root[data-timer-ring="on"] .rh-floating-timer[data-state="critical"] .rh-timer-ring {
+    --ring-color: #ef4444;
+}
+
 /* Off by default: with the toggle off these layers never paint, and the
    .rh-bar-fill above keeps its plain linear-gradient. */
 .rh-liquid-goo,

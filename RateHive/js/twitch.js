@@ -32,9 +32,17 @@
       this.reconnectUrl = '';
       this.keepaliveTimer = null;
       this.lastSeenByOutcome = new Map();
+      // Last known top_predictors per outcome, so a progress event can tell
+      // which name is new instead of crediting every delta to the leader.
+      this.lastTopByOutcome = new Map();
       this.userColorCache = new Map();
       this.userProfileCache = new Map();
       this.activePredictionId = '';
+      // Reconnect state. A dead or revoked token must not be retried forever.
+      this.fatal = false;
+      this.reconnectAttempts = 0;
+      this.reconnectTimer = null;
+      this.startAttempts = 0;
     }
 
     async start() {
@@ -53,12 +61,34 @@
         this.broadcasterId = user.id;
         this.broadcasterLogin = user.login || '';
         this.notice('');
+        this.startAttempts = 0;
         await this.cleanupOldSubscriptions();
         await this.connectSocket(EVENTSUB_WS);
         await this.loadActivePrediction();
       } catch (err) {
+        if (err && (err.status === 401 || err.status === 403)) {
+          // An expired or revoked token will never start working on its own.
+          // Say what happened and stop, instead of retrying a dead credential.
+          this.fatal = true;
+          console.error('[RateHive] Twitch token rejected:', err);
+          this.notice('Twitch token expired or was revoked. Reconnect from the dashboard and paste the fresh OBS URL.');
+          return;
+        }
         console.error('[RateHive] Twitch start failed:', err);
-        this.notice('Twitch connection failed. Reconnect from the dashboard and confirm your token and client id.');
+        // Transient failure (offline, Twitch hiccup): back off and retry a
+        // few times before giving up with an explanation.
+        this.startAttempts += 1;
+        if (this.startAttempts <= 5) {
+          const delay = Math.min(30000, 3000 * Math.pow(2, this.startAttempts - 1));
+          this.notice(`Twitch connection failed \u2014 retrying in ${Math.round(delay / 1000)}s\u2026`);
+          clearTimeout(this.reconnectTimer);
+          this.reconnectTimer = setTimeout(() => {
+            if (!this.fatal) this.start().catch(() => {});
+          }, delay);
+        } else {
+          this.fatal = true;
+          this.notice('Twitch connection failed. Reconnect from the dashboard and confirm your token and client id.');
+        }
       }
     }
 
@@ -84,7 +114,7 @@
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok) {
         const msg = (data && data.message) || `HTTP ${resp.status}`;
-        throw new Error(msg);
+        throw Object.assign(new Error(msg), { status: resp.status });
       }
       return data;
     }
@@ -102,7 +132,7 @@
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok) {
         const msg = (data && data.message) || `HTTP ${resp.status}`;
-        throw new Error(msg);
+        throw Object.assign(new Error(msg), { status: resp.status });
       }
       return data;
     }
@@ -125,14 +155,22 @@
       }
     }
 
+    // Housekeeping only: drop subscriptions whose WebSocket session is already
+    // dead. Deleting live ones would take the subscriptions away from any
+    // other overlay running with the same token (a second Browser Source, a
+    // backup scene) - that overlay would stay connected and simply stop
+    // receiving events. Twitch revokes a session's subscriptions when its
+    // socket closes, so enabled subscriptions belong to someone still using
+    // them and must be left alone.
     async cleanupOldSubscriptions() {
       try {
         const data = await this.apiGet('/eventsub/subscriptions');
         const subs = Array.isArray(data.data) ? data.data : [];
         for (const sub of subs) {
-          if (sub && sub.id) {
-            try { await this.apiDelete('/eventsub/subscriptions', { id: sub.id }); } catch (_) { /* ignore */ }
-          }
+          const transport = sub && sub.transport && sub.transport.method;
+          if (!sub || !sub.id || sub.status !== 'websocket_disconnected') continue;
+          if (transport && transport !== 'websocket') continue;
+          try { await this.apiDelete('/eventsub/subscriptions', { id: sub.id }); } catch (_) { /* ignore */ }
         }
       } catch (err) {
         console.warn('[RateHive] Could not clean old subscriptions:', err);
@@ -161,6 +199,9 @@
             if (type === 'session_welcome') {
               this.sessionId = payload.session?.id || '';
               this.reconnectUrl = payload.session?.reconnect_url || '';
+              // A live session proves the credential still works.
+              this.reconnectAttempts = 0;
+              this.fatal = false;
               this.resetKeepalive(payload.session?.keepalive_timeout_seconds || 30);
               try {
                 await this.subscribeAll();
@@ -193,14 +234,25 @@
           ws.addEventListener('close', () => {
             clearTimeout(this.keepaliveTimer);
             this.keepaliveTimer = null;
-            // Reconnect after a short delay if we still have a token.
-            if (this.accessToken) {
-              setTimeout(() => {
-                if (!this.socket || this.socket.readyState === WebSocket.CLOSED) {
-                  this.connectSocket(this.reconnectUrl || EVENTSUB_WS).catch(() => {});
-                }
-              }, 3000);
+            if (this.fatal || !this.accessToken) return;
+            // Reconnect with exponential backoff instead of hammering Twitch
+            // every 3s forever. Give up with a visible notice after a handful
+            // of failures, so a dead token or a Twitch outage does not leave
+            // an overlay that looks connected but never updates.
+            this.reconnectAttempts += 1;
+            if (this.reconnectAttempts > 6) {
+              this.fatal = true;
+              this.notice('Lost connection to Twitch. Refresh the Browser Source, or reconnect from the dashboard.');
+              return;
             }
+            const delay = Math.min(30000, 3000 * Math.pow(2, this.reconnectAttempts - 1));
+            clearTimeout(this.reconnectTimer);
+            this.reconnectTimer = setTimeout(() => {
+              if (this.fatal) return;
+              if (!this.socket || this.socket.readyState === WebSocket.CLOSED) {
+                this.connectSocket(this.reconnectUrl || EVENTSUB_WS).catch(() => {});
+              }
+            }, delay);
           });
 
           ws.addEventListener('error', () => {
@@ -238,6 +290,12 @@
         try {
           await this.apiPost('/eventsub/subscriptions', body);
         } catch (err) {
+          if (err && (err.status === 401 || err.status === 403)) {
+            // The token died between the /users check and subscribing.
+            this.fatal = true;
+            this.notice('Twitch token expired or was revoked. Reconnect from the dashboard and paste the fresh OBS URL.');
+            return;
+          }
           console.warn('[RateHive] Subscribe failed for', type, err);
         }
       }
@@ -299,8 +357,13 @@
 
     seedOutcomeTotals(pred) {
       this.lastSeenByOutcome.clear();
+      this.lastTopByOutcome.clear();
       (pred.outcomes || []).forEach((o) => {
         this.lastSeenByOutcome.set(o.id, o.channel_points || 0);
+        this.lastTopByOutcome.set(o.id, (o.top_predictors || []).map((tp) => ({
+          user_id: tp.user_id || tp.user?.id || '',
+          user_name: tp.user_name || tp.user?.name || ''
+        })));
       });
     }
 
@@ -341,9 +404,28 @@
         const current = outcome.channel_points || 0;
         const delta = current - prev;
         this.lastSeenByOutcome.set(outcome.id, current);
+
+        // Progress events only carry per-outcome totals, not per-bet records.
+        // The old code credited every delta to the current top predictor, so
+        // someone else's big bet showed up under the leader's name. Diff the
+        // top_predictors list instead: a name that was not there before is
+        // the one who just moved the total. If nobody new appeared, the delta
+        // is an addition by the current top predictor (the old behaviour).
+        const tops = Array.isArray(outcome.top_predictors) ? outcome.top_predictors : [];
+        const prevTops = this.lastTopByOutcome.get(outcome.id) || [];
+        const keyOf = (tp) => tp.user_id || tp.user?.id || tp.user_name || tp.user?.name || '';
+        const known = new Set(prevTops.map(keyOf));
+        const fresh = tops.filter((tp) => keyOf(tp) && !known.has(keyOf(tp)));
+        this.lastTopByOutcome.set(outcome.id, tops.map((tp) => ({
+          user_id: tp.user_id || tp.user?.id || '',
+          user_name: tp.user_name || tp.user?.name || tp.user?.login || ''
+        })));
+
         if (delta <= 0) continue;
 
-        const top = (outcome.top_predictors || [])[0];
+        const freshBettor = fresh.slice().sort((a, b) =>
+          (Number(b.channel_points_used) || 0) - (Number(a.channel_points_used) || 0))[0];
+        const top = freshBettor || tops[0];
         if (!top) continue;
         const userId = top.user_id || top.user?.id || '';
         const userName = top.user_name || top.user?.name || top.user?.login || 'Viewer';
@@ -353,7 +435,7 @@
           userColor: details.color || '',
           avatarUrl: details.avatarUrl || '',
           amount: delta,
-          isAddition: prev > 0 && top.channel_points_used > delta,
+          isAddition: !freshBettor && prev > 0 && Number(top.channel_points_used) > delta,
           outcomeId: outcome.id,
           outcomeTitle: outcome.title || ''
         });

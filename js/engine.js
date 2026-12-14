@@ -82,12 +82,18 @@
         showVoterCount: true,
         numberFormat: 'full',
         showTimer: true,
+        timerFormat: 'clock',
+        timerRing: false,
+        timerClosingNote: false,
         enableBetPopups: true,
         popupStyle: 'glass',
         popupPosition: 'below',
         popupDuration: 4.2,
         maxPopups: 4,
         minBetPopup: 0,
+        popupAvatars: true,
+        popupCooldown: 0,
+        popupRate: 6,
         confettiMode: 'both',
         confettiIntensity: 'balanced',
         showResultsShowcase: true,
@@ -97,6 +103,7 @@
         soundLocked: 'synth',
         soundPaid: 'synth',
         soundRefunded: 'synth',
+        soundWhale: 'synth',
         soundLevel: 1,
         glassMaterial: 'smoked',
         enableTransitions: true,
@@ -116,8 +123,11 @@
         showPreviewBg: false
     };
 
+    // Outfit is self-hosted (fonts/, declared in overlay.css) with system
+    // faces behind it, so the default family never renders as a bare generic
+    // sans even if every web font request fails.
     const FONT_STACKS = {
-        'Outfit': "'Outfit', sans-serif",
+        'Outfit': "'Outfit', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif",
         'Francois One': "'Francois One', sans-serif",
         'Space Grotesk': "'Space Grotesk', sans-serif",
         'Chakra Petch': "'Chakra Petch', sans-serif",
@@ -152,7 +162,10 @@
             this.activePopups = [];
             this.popupDrain = null;
             this.popupCounter = 0;
+            this._popupLastByUser = new Map();
             this._voteTimes = new Map();
+            this._photoFinish = false;
+            this._reorderTimers = new WeakMap();
             // Last fill ratio per outcome, so the Laminar engine can be kicked
             // by how far a level actually moved rather than by every refresh.
             this._fillRatios = new Map();
@@ -182,13 +195,13 @@
                 </div>
                 <div class="rh-meta-wrap">
                     <span class="rh-total-pot"></span>
-                    <span class="rh-timer-pill">00:00</span>
+                    <span class="rh-timer-pill"><span class="rh-timer-ring" aria-hidden="true"></span><span class="rh-timer-note" aria-hidden="true"></span><span class="rh-timer-value">00:00</span></span>
                 </div>
             `;
 
             this.floatingTimer = document.createElement('div');
             this.floatingTimer.className = 'rh-floating-timer hidden';
-            this.floatingTimer.textContent = '00:00';
+            this.floatingTimer.innerHTML = '<span class="rh-timer-ring" aria-hidden="true"></span><span class="rh-timer-note" aria-hidden="true"></span><span class="rh-timer-value">00:00</span>';
 
             this.bars = document.createElement('div');
             this.bars.className = 'rh-bars';
@@ -314,7 +327,8 @@
                     start: c.soundStart,
                     locked: c.soundLocked,
                     paid: c.soundPaid,
-                    refunded: c.soundRefunded
+                    refunded: c.soundRefunded,
+                    whale: c.soundWhale
                 }
             });
 
@@ -330,6 +344,9 @@
             this.root.dataset.textStyle = c.textStyle;
             this.root.dataset.popupPos = c.popupPosition;
             this.root.dataset.popupStyle = c.popupStyle;
+            this.root.dataset.popupAvatars = c.popupAvatars === false ? 'off' : 'on';
+            this.root.dataset.timerRing = c.timerRing ? 'on' : 'off';
+            this.root.dataset.timerNote = c.timerClosingNote ? 'on' : 'off';
 
             // Preview backdrops exist only inside the dashboard preview;
             // in OBS the page stays transparent and the panel's own
@@ -427,13 +444,17 @@
             }));
 
             let locksAt = 0;
+            let startedAt = 0;
+            if (input.created_at) startedAt = new Date(input.created_at).getTime();
             if (input.locks_at) {
                 locksAt = new Date(input.locks_at).getTime();
             } else if (input.created_at && input.prediction_window) {
                 locksAt = new Date(input.created_at).getTime() + Number(input.prediction_window) * 1000;
             } else if (input.durationSeconds) {
-                locksAt = Date.now() + Number(input.durationSeconds) * 1000;
+                if (!startedAt) startedAt = Date.now();
+                locksAt = startedAt + Number(input.durationSeconds) * 1000;
             }
+            if (!Number.isFinite(startedAt)) startedAt = 0;
 
             return {
                 id: input.id || 'prediction-1',
@@ -441,6 +462,8 @@
                 status: String(input.status || 'ACTIVE').toUpperCase(),
                 winning_outcome_id: input.winning_outcome_id || null,
                 locksAt,
+                startedAt,
+                totalMs: locksAt > startedAt && startedAt > 0 ? locksAt - startedAt : 0,
                 outcomes
             };
         }
@@ -547,6 +570,7 @@
             this.hideLiveAlert();
             this.setStatus('LOCKED');
             this.setTimer('LOCKED', 'locked');
+            this.updatePhotoFinish();
             this.bars.classList.add('is-locked');
             this.bars.classList.remove('is-resolved');
             this.playSound('locked');
@@ -596,10 +620,13 @@
 
             const winner = merged.outcomes.find(outcome => outcome.id === merged.winning_outcome_id);
             const winnerColor = winner ? this.colorFor(winner, merged.outcomes.indexOf(winner)) : '';
-            const barEls = this.bars.querySelectorAll('.rh-bar');
+            // Rows are addressed by outcome id: ranked layouts may have
+            // reordered the DOM away from the outcome order.
+            const barById = new Map();
+            this.bars.querySelectorAll('.rh-bar').forEach(el => barById.set(el.dataset.outcomeId, el));
 
             merged.outcomes.forEach((outcome, index) => {
-                const bar = barEls[index];
+                const bar = barById.get(outcome.id) || this.bars.children[index];
                 if (!bar) return;
                 const won = outcome.id === merged.winning_outcome_id;
                 bar.classList.toggle('is-winner', won);
@@ -611,19 +638,39 @@
                 }
             });
 
-            const winnerBarEl = winner ? barEls[merged.outcomes.indexOf(winner)] : null;
-            if (winnerBarEl) this.flyCrown(winnerBarEl);
+            // Winner choreography: the stamp lands first, the losers dim on
+            // their existing stagger, then the winner surges (CSS animation
+            // delay), the crown springs over, the confetti fires in the
+            // winner's colour, and only then do the results cards arrive.
+            // Same elements, same classes as before - only the beat is staged.
+            const winnerBarEl = winner ? (barById.get(winner.id) || this.bars.children[merged.outcomes.indexOf(winner)]) : null;
+            if (winnerBarEl) {
+                this.later(() => this.flyCrown(winnerBarEl), 520);
+                // The winner pop scales the row while the crown is landing, so
+                // that first anchor is measured mid-surge. Re-anchor once the
+                // pop has settled: flyCrown glides on a drift instead of
+                // snapping, so the crown just corrects itself by a few pixels.
+                const settleCrown = event => {
+                    if (event.target !== winnerBarEl || event.animationName !== 'rh-winner-pop') return;
+                    winnerBarEl.removeEventListener('animationend', settleCrown);
+                    if (this.prediction && this.prediction.id === merged.id && this.prediction.status === 'RESOLVED') {
+                        this.flyCrown(winnerBarEl);
+                    }
+                };
+                winnerBarEl.addEventListener('animationend', settleCrown);
+            }
 
             if (this.config.confettiMode === 'both' || this.config.confettiMode === 'win') {
-                const winnerBar = winner ? barEls[merged.outcomes.indexOf(winner)] : null;
-                const bounds = winnerBar && winnerBar.getBoundingClientRect().width > 0
-                    ? winnerBar.getBoundingClientRect()
-                    : this.bars.getBoundingClientRect();
-                this.later(() => this.effects.burstWin(this.config.confettiIntensity, bounds, winnerColor), 140);
+                this.later(() => {
+                    const rect = winnerBarEl && winnerBarEl.getBoundingClientRect().width > 0
+                        ? winnerBarEl.getBoundingClientRect()
+                        : this.bars.getBoundingClientRect();
+                    this.effects.burstWin(this.config.confettiIntensity, rect, winnerColor);
+                }, 760);
             }
 
             if (this.config.showResultsShowcase) {
-                this.later(() => this.renderResults(merged), 950);
+                this.later(() => this.renderResults(merged), 1150);
             }
 
             // Resolution read-time: the shell holds for 5s so viewers can
@@ -645,6 +692,7 @@
             this.previewHint.classList.add('hidden');
             this.hideCrown();
             this.effects.clear();
+            this.updatePhotoFinish();
             this.hideNow();
         }
 
@@ -666,6 +714,8 @@
 
         hideNow() {
             this._crownShown = false;
+            this._photoFinish = false;
+            this.root.dataset.photoFinish = 'off';
             if (this.liveAlert) this.liveAlert.classList.remove('is-in', 'is-out');
             LAMINAR.finishExit(this.shell, this.stage);
             this.bars.innerHTML = '';
@@ -698,6 +748,8 @@
 
             this.bars.innerHTML = '';
             this.bars.classList.remove('is-locked', 'is-resolved', 'is-entering');
+            this._photoFinish = false;
+            this.root.dataset.photoFinish = 'off';
             // The Classic preset sizes each capsule by its share, using the
             // original's weight formula. One value for the whole row, so no
             // per-bar write is needed; the preset turns it into flex-grow.
@@ -729,6 +781,7 @@
                     <div class="rh-bar-glow" aria-hidden="true"></div>
                     <div class="rh-bar-content">
                         <div class="rh-bar-left">
+                            <span class="rh-rank" aria-hidden="true"></span>
                             <span class="rh-winner-crown" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 7l4 4 5-6 5 6 4-4-1.5 11h-15L3 7z"/></svg></span>
                             <span class="rh-outcome-title"></span>
                         </div>
@@ -848,18 +901,32 @@
                 ? `${this.formatNumber(totalPoints)} pts \u2022 ${totalUsers} ${totalUsers === 1 ? 'voter' : 'voters'}`
                 : 'Waiting for bets\u2026';
 
-            const barEls = this.bars.querySelectorAll('.rh-bar');
+            // Bars are addressed by outcome id, not DOM position: the
+            // leaderboard and spotlight layouts reorder the rows as the ranks
+            // change, so DOM order and outcome order drift apart.
+            const barById = new Map();
+            this.bars.querySelectorAll('.rh-bar').forEach(el => barById.set(el.dataset.outcomeId, el));
+
+            // Rank map: 1 = most points; ties keep the original option order.
+            const ranked = prediction.outcomes
+                .map((outcome, index) => ({ outcome, index }))
+                .sort((a, b) => (b.outcome.channel_points - a.outcome.channel_points) || (a.index - b.index));
+            const rankById = new Map(ranked.map((entry, position) => [entry.outcome.id, position + 1]));
 
             const liveStatus = prediction.status === 'ACTIVE' || prediction.status === 'LOCKED';
             const leaderOutcome = liveStatus && maxPoints > 0
                 ? prediction.outcomes.find(outcome => outcome.channel_points === maxPoints)
                 : null;
             const leaderId = leaderOutcome ? leaderOutcome.id : null;
-            const leaderChanged = Boolean(leaderId && this._leaderId && this._leaderId !== leaderId);
+            const prevLeaderId = this._leaderId;
+            const leaderChanged = Boolean(leaderId && prevLeaderId && prevLeaderId !== leaderId);
 
             prediction.outcomes.forEach((outcome, index) => {
-                const bar = barEls[index];
+                const bar = barById.get(outcome.id) || this.bars.children[index];
                 if (!bar) return;
+
+                const rankEl = bar.querySelector('.rh-rank');
+                if (rankEl) rankEl.textContent = String(rankById.get(outcome.id) || index + 1);
 
                 const pct = totalPoints > 0 ? Math.round((outcome.channel_points / totalPoints) * 100) : 0;
                 const fill = totalPoints > 0 ? outcome.channel_points / totalPoints : 0;
@@ -947,7 +1014,134 @@
                 usersEl.classList.toggle('hidden', !this.config.showVoterCount);
             });
 
+            // Overtake moment: the dethroned row flashes as the crown leaves
+            // it, while the new leader runs its pulse (is-new-leader above).
+            if (leaderChanged && prevLeaderId) {
+                this.flashClass(barById.get(prevLeaderId), 'is-dethroned', 950);
+            }
+
             this._leaderId = leaderId;
+            // Ranked layouts (leaderboard, spotlight) reorder the rows to
+            // match the standings, with a FLIP glide for rows that moved.
+            this.syncRankOrder(prediction);
+            // Photo finish: last 15s with the top two within 8 points of share.
+            this.updatePhotoFinish();
+        }
+
+        // Adds a class for a fixed time, restarting the animation if the
+        // class is already there. Used for one-shot event flashes.
+        flashClass(el, cls, ms) {
+            if (!el) return;
+            el.classList.remove(cls);
+            void el.offsetWidth;
+            el.classList.add(cls);
+            const key = '_flash_' + cls;
+            if (el[key]) clearTimeout(el[key]);
+            el[key] = setTimeout(() => {
+                el.classList.remove(cls);
+                el[key] = 0;
+            }, ms);
+        }
+
+        // Photo finish. On while a prediction is ACTIVE, inside its last 15
+        // seconds, and the top two options are within 8 points of share with
+        // at least one voter on second place. Everything is derived from the
+        // prediction, so it also switches off by itself on lock, resolve or
+        // a new prediction.
+        updatePhotoFinish() {
+            const prediction = this.prediction;
+            let on = false;
+            let challengerId = null;
+            if (prediction && prediction.status === 'ACTIVE' && prediction.outcomes.length >= 2) {
+                const remainingMs = prediction.locksAt - Date.now();
+                const total = prediction.outcomes.reduce((sum, outcome) => sum + outcome.channel_points, 0);
+                if (remainingMs > 0 && remainingMs <= 15000 && total > 0) {
+                    const sorted = prediction.outcomes.slice().sort((a, b) => b.channel_points - a.channel_points);
+                    const gap = (sorted[0].channel_points - sorted[1].channel_points) / total;
+                    if (sorted[1].channel_points > 0 && gap <= 0.08) {
+                        on = true;
+                        challengerId = sorted[1].id;
+                    }
+                }
+            }
+            this._photoFinish = on;
+            const flag = on ? 'on' : 'off';
+            if (this.root.dataset.photoFinish !== flag) this.root.dataset.photoFinish = flag;
+            if (this.bars) {
+                for (const el of this.bars.children) {
+                    el.classList.toggle('is-challenger', Boolean(challengerId) && el.dataset.outcomeId === challengerId);
+                }
+            }
+        }
+
+        // Ranked layouts reorder the rows to match the standings. The DOM
+        // order IS the display order (flexbox does the rest), and rows that
+        // change position are glided with FLIP: measure, reorder, invert with
+        // the independent `translate` property, then release to zero. Using
+        // `translate` rather than `transform` keeps a running pulse or winner
+        // pop (which own `transform`) undisturbed.
+        syncRankOrder(prediction) {
+            const mode = this.config.layoutMode;
+            if (mode !== 'leaderboard' && mode !== 'spotlight') return;
+            const bars = Array.from(this.bars.children).filter(el => el.classList.contains('rh-bar'));
+            if (bars.length < 2) return;
+
+            const order = prediction.outcomes
+                .map((outcome, index) => ({ outcome, index }))
+                .sort((a, b) => (b.outcome.channel_points - a.outcome.channel_points) || (a.index - b.index));
+            let display = order;
+            if (mode === 'spotlight' && this._leaderId) {
+                const leader = prediction.outcomes.find(outcome => outcome.id === this._leaderId);
+                // `order` holds {outcome, index} entries, so the leader has to be
+                // wrapped the same way before it can lead the display list.
+                if (leader) {
+                    const rest = order.filter(entry => entry.outcome.id !== leader.id);
+                    display = [{ outcome: leader, index: prediction.outcomes.indexOf(leader) }].concat(rest);
+                }
+            }
+            const desired = display.map(entry => entry.outcome.id);
+            const current = bars.map(el => el.dataset.outcomeId);
+            if (desired.length === current.length && desired.every((id, i) => id === current[i])) return;
+
+            // A reorder while the entrance stagger is still playing would
+            // restart rh-bar-in on every moved row (appendChild re-inserts the
+            // node), so settle the entrance first - the glide is the motion
+            // that matters at this moment.
+            this.bars.classList.remove('is-entering');
+            const first = new Map();
+            bars.forEach(el => first.set(el.dataset.outcomeId, el.getBoundingClientRect()));
+            const byId = new Map(bars.map(el => [el.dataset.outcomeId, el]));
+            desired.forEach(id => { const el = byId.get(id); if (el) this.bars.appendChild(el); });
+
+            const moved = [];
+            desired.forEach(id => {
+                const el = byId.get(id);
+                if (!el) return;
+                const before = first.get(id);
+                const after = el.getBoundingClientRect();
+                const dx = before.left - after.left;
+                const dy = before.top - after.top;
+                if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+                el.style.transition = 'none';
+                el.style.translate = `${dx.toFixed(1)}px ${dy.toFixed(1)}px`;
+                moved.push(el);
+            });
+            if (!moved.length) return;
+            void this.bars.offsetWidth;
+            requestAnimationFrame(() => {
+                moved.forEach(el => {
+                    el.classList.add('is-reordering');
+                    el.style.transition = '';
+                    el.style.translate = '0px 0px';
+                    clearTimeout(this._reorderTimers.get(el));
+                    const timer = setTimeout(() => {
+                        el.classList.remove('is-reordering');
+                        el.style.translate = '';
+                        this._reorderTimers.delete(el);
+                    }, 720);
+                    this._reorderTimers.set(el, timer);
+                });
+            });
         }
 
         animateNumber(outcomeId, el, from, to) {
@@ -981,10 +1175,18 @@
 
         tickCountdown() {
             if (!this.prediction) return;
-            const remaining = Math.max(0, Math.round((this.prediction.locksAt - Date.now()) / 1000));
-            const text = `${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}`;
+            const remainingMs = Math.max(0, this.prediction.locksAt - Date.now());
+            const remaining = Math.round(remainingMs / 1000);
+            // "short" shows bare seconds under a minute (45s), then m:ss.
+            const short = this.config.timerFormat === 'short' && remaining < 60;
+            const text = short
+                ? `${remaining}s`
+                : `${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}`;
             const state = remaining <= 5 ? 'critical' : (remaining <= 15 ? 'urgent' : '');
-            this.setTimer(text, state);
+            const total = Number(this.prediction.totalMs) || 0;
+            const progress = total > 0 ? clamp(remainingMs / total, 0, 1) : 1;
+            this.setTimer(text, state, progress);
+            this.updatePhotoFinish();
 
             // Final-seconds heartbeat: beat once per second change.
             if (state === 'critical' && remaining > 0 && remaining !== this._lastCountSecond) {
@@ -998,16 +1200,23 @@
             this._lastCountSecond = remaining;
         }
 
-        setTimer(text, state) {
-            this.headerTimer.textContent = text;
-            this.floatingTimer.textContent = text;
-            if (state) {
-                this.headerTimer.dataset.state = state;
-                this.floatingTimer.dataset.state = state;
-            } else {
-                delete this.headerTimer.dataset.state;
-                delete this.floatingTimer.dataset.state;
-            }
+        setTimer(text, state, progress) {
+            const closing = Boolean(this.config.timerClosingNote) && (state === 'urgent' || state === 'critical');
+            [this.headerTimer, this.floatingTimer].forEach(timerEl => {
+                const valueEl = timerEl.querySelector('.rh-timer-value');
+                if (valueEl) valueEl.textContent = text;
+                else timerEl.textContent = text;
+                const noteEl = timerEl.querySelector('.rh-timer-note');
+                if (noteEl) {
+                    noteEl.textContent = closing ? 'CLOSING SOON' : '';
+                    noteEl.classList.toggle('is-on', closing);
+                }
+                if (state) timerEl.dataset.state = state;
+                else delete timerEl.dataset.state;
+                if (progress !== undefined) {
+                    timerEl.style.setProperty('--timer-progress', clamp(Number(progress) || 0, 0, 1).toFixed(3));
+                }
+            });
         }
 
         setStatus(status) {
@@ -1106,10 +1315,32 @@
             const amount = Number(bet.amount) || 0;
             if (amount < (Number(this.config.minBetPopup) || 0)) return;
 
+            // Per-viewer cooldown: one person spamming small bets cannot flood
+            // the stack. 0 (the default) turns it off.
+            const cooldown = Math.max(0, Number(this.config.popupCooldown) || 0) * 1000;
+            const key = String(bet.userName || '').trim().toLowerCase();
+            if (cooldown > 0 && key) {
+                const now = Date.now();
+                const last = this._popupLastByUser.get(key) || 0;
+                if (now - last < cooldown) return;
+                this._popupLastByUser.set(key, now);
+                if (this._popupLastByUser.size > 400) {
+                    for (const [k, t] of this._popupLastByUser) {
+                        if (now - t > 600000) this._popupLastByUser.delete(k);
+                    }
+                }
+            }
+
             this.popupQueue.push(bet);
             // Brief delay so the popup lands in sync with the bar's
-            // sheen/points-bump from updateProgress().
-            if (!this.popupDrain) this.popupDrain = setTimeout(() => this.drainPopups(), 120);
+            // sheen/points-bump from updateProgress(). The drain pace is the
+            // popup rate dial (default 6/s, the pace this always had).
+            if (!this.popupDrain) this.popupDrain = setTimeout(() => this.drainPopups(), Math.max(40, this.popupIntervalMs()));
+        }
+
+        popupIntervalMs() {
+            const rate = clamp(Number(this.config.popupRate) || 6, 1, 10);
+            return Math.round(1000 / rate);
         }
 
         drainPopups() {
@@ -1119,7 +1350,7 @@
             }
             this.renderPopup(this.popupQueue.shift());
             this.popupDrain = this.popupQueue.length
-                ? setTimeout(() => this.drainPopups(), 170)
+                ? setTimeout(() => this.drainPopups(), this.popupIntervalMs())
                 : null;
         }
 
@@ -1179,8 +1410,12 @@
             if (isWhaleMoment) {
                 this.playSound('whale');
                 this.later(() => {
-                    const bar = this.bars.children[outcomeIndex];
-                    if (bar) this.effects.burstWin('subtle', bar.getBoundingClientRect(), outcomeColor);
+                    const bar = this.barForOutcome(bet.outcomeId, outcomeIndex);
+                    if (!bar) return;
+                    // Whale surge: a ripple runs up the affected bar as its
+                    // fill jumps, alongside the subtle sparkle burst.
+                    this.flashClass(bar, 'is-whale-surge', 1250);
+                    this.effects.burstWin('subtle', bar.getBoundingClientRect(), outcomeColor);
                 }, 180);
             }
 
@@ -1192,6 +1427,18 @@
             }, Math.max(1800, (Number(this.config.popupDuration) || 4.2) * 1000));
 
             this.activePopups.push(entry);
+        }
+
+        // Bars can be reordered by ranked layouts, so look a bar up by its
+        // outcome id and only fall back to DOM position when it is missing.
+        barForOutcome(outcomeId, fallbackIndex) {
+            if (!this.bars) return null;
+            if (outcomeId) {
+                for (const el of this.bars.children) {
+                    if (el.dataset && el.dataset.outcomeId === outcomeId) return el;
+                }
+            }
+            return this.bars.children[fallbackIndex] || null;
         }
 
         dismissPopup(entry) {

@@ -3,7 +3,8 @@
 ColorOS-inspired motion on the self-lit liquid-glass material. One spring
 family, light as feedback. Overlay animates **only `transform` and
 `opacity`** (streaks/ripples are transformed pseudo-elements, reflow is a JS
-FLIP on `transform`) — never `width`, `height`, `box-shadow`, or
+FLIP on `transform`, and ranked-layout reordering is a FLIP on the independent
+`translate` property) — never `width`, `height`, `box-shadow`, or
 `backdrop-filter`. Two documented exceptions, both confined to the fill:
 the Liquid Capsule Physics surface is clipped with `clip-path: inset(...)`
 instead of a `scaleX`, and the fluid mass carries an SVG goo `filter`.
@@ -134,6 +135,56 @@ minutes. In compact there is no top edge to straddle, so the alert centres over
 the capsules instead — above the stack is not an option, because the shell
 scales from its top-left corner and anything parked outside it is pushed off the
 viewport at any scale above 1.
+
+## Layouts: tug-of-war, leaderboard, spotlight
+
+Three layouts go beyond moving the level around a capsule — they change what
+the stack *is*. All three are pure CSS in `overlay.css` (structure) with one
+section of `presets.css` restating the fill for the Classic preset, so neither
+engine had to learn about them.
+
+- **Tug-of-war** (`data-layout="tug"`): `.rh-bars` becomes one row and each
+  `.rh-bar` is a segment whose `flex-grow` *is* `--fill-ratio` (floored at
+  0.04 so a zero-point option keeps a visible stub). The bar itself is the
+  fill, so the inner `.rh-bar-fill` and the flying crown are switched off and
+  the labels sit centred inside their segment. No new motion: the same
+  `--spring-soft` flex interpolation that animates every other layout carries
+  the split.
+- **Leaderboard** (`data-layout="leaderboard"`): full-width rows sorted by
+  points, with a `.rh-rank` badge (`#1`…`#4`) the engine writes from the live
+  standings. Fill stays the pot share, as stacked.
+- **Spotlight** (`data-layout="spotlight"`): the leader takes a full-width row
+  at `--rh-spot-height` (2.15 × bar height) and the chasers become equal chips
+  in one row underneath. With no votes there is no leader, so every option
+  sits as an equal chip.
+
+**Reordering is a FLIP on `translate`, not `transform`.** The DOM order *is*
+the display order — flexbox does the rest — so `syncRankOrder()` measures every
+row, re-appends them in the new order, inverts the move with
+`el.style.translate`, then releases it to zero under `.is-reordering`
+(`transition: translate`). The independent `translate` property is deliberate:
+`transform` is owned by the vote pulse, the overtake pulse and the winner pop,
+and a FLIP sharing it would cancel those mid-flight.
+
+Because bars are addressed by `data-outcome-id` rather than DOM index, the rest
+of the engine (crown, winner classes, whale surge, popups) still finds the
+right row after a reorder. `barForOutcome(id, fallbackIndex)` is the lookup.
+
+Two traps this exposed, both fixed:
+
+- **`.rh-bars.is-entering` has to come off when the entrance ends.** While it
+  stays on, `appendChild` removes and re-inserts the moved row, which restarts
+  `rh-bar-in` (a 450ms delay with `backwards` fill) — rows blinked out and
+  dropped back in instead of gliding. `armEntering()` in `laminar-engine.js`
+  removes the class on the last child's `animationend` (fallback timer for
+  reduced motion), and `syncRankOrder()` clears it before moving nodes so a
+  rank change inside the entrance window still glides.
+- **The crown has to re-anchor after the winner pop.** `flyCrown()` measures
+  the title's bounding rect, which includes the winner pop's scale; landing
+  the crown at 520ms mid-pop left it a few pixels off once the pop settled.
+  `endPrediction()` listens for the winner bar's `rh-winner-pop`
+  `animationend` and calls `flyCrown()` again — the drift branch glides it to
+  the corrected anchor instead of snapping.
 
 ## Springs
 
@@ -290,8 +341,19 @@ simultaneous move.
 | Timer chase (open) | pill `::after` `transform` | linear | 3.2s loop | Specular streak travels the timer pill, then rests |
 | Timer ≤15s | chase duration | linear | 2.2s loop | Streak quickens; rim warms |
 | Timer ≤5s | chase + pill `opacity` | `--ease-urgency` | 0.9s chase / 0.83s pulse (~1.2Hz) | Amber rim pulses; urgency is easing character, no new element |
+| Countdown ring | `.rh-timer-ring` `background` (`conic-gradient` from `--timer-progress`) | — | 500ms tick | Ring drains in proportion to time left; colour is amber ≤15s, red ≤5s. No animation — the engine rewrites the progress variable on each countdown tick |
+| Closing note | `.rh-timer-note` `opacity` | ease-in-out | 1s loop | CLOSING SOON blinks beside the timer while urgent or critical (hidden when the option is off) |
+| Lead change — new leader | capsule `transform` | `--spring-soft` | 600ms (0.92 × base) | Pulses to scale 1.02 as it takes the lead |
+| Lead change — light sweep | new leader `.rh-bar-glow` `opacity` + inset rim | cubic-bezier(.22,1,.36,1) | 750ms (1.15 × base) | White sweep across the glow layer, `both` fill |
+| Lead change — dethroned row | row `filter` | cubic-bezier(.22,1,.36,1) | 585ms (0.9 × base) | Flashes cold (saturate 0.5 / brightness 0.82) as the crown leaves, class cleared at 950ms |
+| Photo finish | leader + challenger `.rh-bar-glow` `opacity` | ease-in-out | 0.9s alternate, infinite | Both rows breathe 0.2 → 0.95; challenger rim and inset glow warm to amber. Derived state, not a timer — off on lock, resolve, clear or new prediction |
+| Whale surge | capsule `transform`, sheen `transform`/`opacity` | `--spring-soft` / cubic-bezier(.22,1,.36,1) | 680ms (1.05 × base) / 990ms (1.1 × slow) | Capsule bumps to 1.045, sheen sweeps the row; class cleared at 1250ms |
+| Ranked reorder (FLIP) | row `translate` | `--spring-soft` | 650ms (base), cleaned up at 720ms | Moved rows glide to their new rank; unmoved rows are not touched |
 | Lock | status/rim/fills only | — | — | Panel size/opacity unchanged; light shifts to locked state |
-| Resolution winner | capsule `transform` | `--spring-elastic` | 1000ms | Overshoots to scale 1.04, rebounds to rest |
+| Resolution winner | capsule `transform` | `--spring-elastic` | 1000ms, delay 300ms (× tempo) | Overshoots to scale 1.04, rebounds to rest. Starts at 0.3s so the stamp lands first |
+| Resolution crown | crown `transform` | `--spring-soft` | 650ms | Springs to the winning row at 520ms; re-anchors on the winner pop's `animationend` |
+| Resolution confetti | canvas burst | — | at 760ms | Burst in the winner's colour, anchored to the winning row |
+| Resolution results | results cards in | `--spring-soft` | at 1150ms | Results arrive last, after crown and confetti |
 | Resolution ripple | winner blob `::after` | ease-out | 500ms | Ring scales 1→1.6, opacity 0.6→0 |
 | Resolution loser blob | blob `opacity` | ease | 500ms | Fades to 0.16 (desaturates into the panel) |
 | Resolution loser | capsule `transform` + `opacity` | `--spring-soft` | 700ms | Compresses to 0.98, fades — never bounces |
@@ -367,6 +429,13 @@ rests at final transform, stage fades 250ms linear), entrance/pulse/
 winner/loser elastic animations are dropped, chasing light and ripple
 are removed, blob drift stops — but the vote light decay is kept
 (600ms linear), since light-as-feedback is information, not decoration.
+
+The overtake, photo-finish, whale-surge and closing-note additions follow the
+same rule: `.is-new-leader`, `.is-dethroned`, `.is-whale-surge`, the photo
+finish glow pulse, the sheen sweeps and the blinking note are all switched off
+under reduced motion, and a ranked reorder lands in place
+(`.is-reordering { transition: none }`) instead of gliding. The countdown ring
+is a static gradient, so it stays — it is information, not motion.
 
 ## Tuning notes (adjust on real gameplay footage first)
 

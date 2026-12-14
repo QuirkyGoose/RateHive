@@ -4,9 +4,24 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>RateHive - Setup Tutorial &amp; Features Guide</title>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
     <style>
+        @font-face {
+            font-family: 'Outfit';
+            font-style: normal;
+            font-weight: 100 900;
+            font-display: swap;
+            src: url('fonts/outfit-latin-ext.woff2') format('woff2');
+            unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+        }
+        @font-face {
+            font-family: 'Outfit';
+            font-style: normal;
+            font-weight: 100 900;
+            font-display: swap;
+            src: url('fonts/outfit-latin.woff2') format('woff2');
+            unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+        }
         :root {
             --bg-dark: #080911;
             --panel-bg: rgba(16, 17, 31, 0.88);
@@ -167,7 +182,7 @@
 
             <div class="feature-card">
                 <div class="feature-name">Sound Cues</div>
-                <p>A rising stepped sci-fi alert fires just as voting opens &mdash; 40&nbsp;ms to full level, sweeping 150&nbsp;Hz to 1.3&nbsp;kHz &mdash; so it reads as "starting" rather than as a ping. Lock, payout and refund each have an optional cue too. Any of the four can play the sampled pack sound, the original synthesized tone, both together, or nothing at all. <span class="highlight">Sample Level</span> trims the sampled cues only, so you can balance the pack against the synth without touching master volume. Whale-bet sparkles stay synthesized &mdash; they belong to a popup, not to a prediction state.</p>
+                <p>A rising stepped sci-fi alert fires just as voting opens &mdash; 40&nbsp;ms to full level, sweeping 150&nbsp;Hz to 1.3&nbsp;kHz &mdash; so it reads as "starting" rather than as a ping. Lock, payout, refund and the whale-bet sparkle each have an optional cue too. Any of the five can play the sampled sound, the original synthesized tone, both together, or nothing at all &mdash; including the whale cue, which now ships a four-note glass-sparkle sample alongside the original synth. <span class="highlight">Sample Level</span> trims the sampled cues only, so you can balance the pack against the synth without touching master volume. Every cue has a <span class="highlight">&#9654; Test</span> button right beside its select, so you hear exactly what OBS will play with the settings on screen.</p>
             </div>
 
             <div class="feature-card">
@@ -202,7 +217,47 @@
 
             <div class="feature-card">
                 <div class="feature-name">Named Saved Looks</div>
-                <p>Save the whole dashboard under a name &mdash; <span class="highlight">Compact</span>, <span class="highlight">Starting Soon</span>, <span class="highlight">Full Panel</span> &mdash; and switch between them in one click. Each look rebuilds the OBS URL as you pick it, so a single dashboard can feed several browser sources without re-entering forty settings. The label stays honest: edit anything after saving and it reads <em>modified</em> until you press Save, and the saved copy is left alone until you do.</p>
+                <p>Save the whole dashboard under a name &mdash; <span class="highlight">Compact</span>, <span class="highlight">Starting Soon</span>, <span class="highlight">Full Panel</span> &mdash; and switch between them in one click. Each look rebuilds the OBS URL as you pick it, so a single dashboard can feed several browser sources without re-entering forty settings. The label stays honest: edit anything after saving and it reads <em>modified</em> until you press Save, and the saved copy is left alone until you do. <span class="highlight">Export&hellip;</span> downloads every look as one JSON file and <span class="highlight">Import&hellip;</span> reads it back &mdash; a backup that survives clearing site data, or a way to copy your looks to another machine.</p>
+            </div>
+
+            <div class="feature-card">
+                <div class="feature-name">Eight Layouts: Tug-of-War, Leaderboard &amp; Spotlight</div>
+                <p>On top of the horizontal capsules, stacked rows, pills and the two vertical layouts, three layouts change how the race reads. <span class="highlight">Tug-of-War</span> turns the whole stack into one capsule split between the options by share &mdash; the quickest read for a 2-option prediction. <span class="highlight">Leaderboard</span> sorts the rows by points, numbers them, and glides rows to their new place (a real FLIP move, not a re-entry) whenever the order changes. <span class="highlight">Spotlight</span> gives the leader a tall row of its own with every chaser as a compact chip underneath, and hands the big row over when the lead changes hands.</p>
+            </div>
+
+            <div class="feature-card">
+                <div class="feature-name">Photo Finish &amp; Overtake</div>
+                <p>When a prediction is inside its last 15 seconds and the top two options are within 8 points of share, the overlay calls a <span class="highlight">photo finish</span>: both rows breathe on a slow glow pulse and the runner-up's rim warms to amber. It is derived from the standings, so locking, resolving or starting a new prediction switches it off by itself. And whenever the lead changes hands mid-prediction, the new leader pulses with a light sweep while the dethroned row flashes cold as the crown springs across.</p>
+            </div>
+
+            <div class="feature-card">
+                <div class="feature-name">Winner Choreography</div>
+                <p>Resolution is staged rather than dumped on screen: the PAID stamp lands, the losing rows dim on their stagger, the winner surges, the crown springs over, the confetti fires in the <em>winner's</em> colour, and only then do the results cards arrive &mdash; about a second all told, timed to the same spring family as everything else.</p>
+            </div>
+
+            <div class="feature-card">
+                <div class="feature-name">Countdown Ring, Short Format &amp; Closing Note</div>
+                <p>Three independent timer options: <span class="highlight">clock</span> (01:30, 00:45) or <span class="highlight">short</span> (1:30, and bare seconds like 45s under a minute); a <span class="highlight">countdown ring</span> that drains around the timer pill in proportion to the time left and turns amber at 15 seconds, red at 5; and a blinking <span class="highlight">CLOSING SOON</span> note for the final 15 seconds. All three also apply to the floating timer when the title bar is hidden.</p>
+            </div>
+
+            <div class="feature-card">
+                <div class="feature-name">Popup Controls</div>
+                <p>Bet popups can hide viewer avatars, enforce a per-viewer <span class="highlight">cooldown</span> (0&ndash;30s, so one person spamming small bets cannot flood the stack), and drain at a chosen <span class="highlight">rate</span> from 1 to 10 popups per second. A whale bet now also sends a ripple up the affected bar, addressed by outcome so it still lands on the right row in the ranked layouts.</p>
+            </div>
+
+            <div class="feature-card">
+                <div class="feature-name">Paste a URL to Restore Settings</div>
+                <p>Every dial is already in the OBS URL; now the URL can be read back. Paste one into the box under the URL builder and press <span class="highlight">Load Settings</span> &mdash; a saved look named in the URL is applied first, then each explicit parameter on top. The dashboard rebuilds the URL and the preview, so the round trip is lossless.</p>
+            </div>
+
+            <div class="feature-card">
+                <div class="feature-name">Steadier Live Connection</div>
+                <p>Three fixes to the Twitch bridge. An expired or revoked token is now reported on screen and stops retrying instead of hammering Twitch forever; dropped sockets and transient failures back off exponentially (3s &rarr; 30s) and give up with a visible notice after a handful of attempts. Startup no longer deletes subscriptions that another overlay with the same token is still using, so a backup Browser Source or a second scene can run alongside the first. And bet popups now credit the delta to the newly-appeared bettor rather than always to the current leader.</p>
+            </div>
+
+            <div class="feature-card">
+                <div class="feature-name">Self-Hosted Outfit Font</div>
+                <p>The default Outfit family now ships in <code>fonts/</code> as a variable woff2 and is declared by the stylesheet, with system faces behind it. The overlay no longer needs Google Fonts to be reachable to look the way it was designed &mdash; and the other families stay optional.</p>
             </div>
 
             <div class="footer">

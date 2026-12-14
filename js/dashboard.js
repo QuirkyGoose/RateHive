@@ -44,6 +44,9 @@
         include_two_options: 'false',
         show_title: 'true',
         show_timer: 'true',
+        timer_format: 'clock',
+        timer_ring: 'false',
+        timer_closing_note: 'false',
         show_percentages: 'true',
         show_voters: 'true',
         number_format: 'full',
@@ -72,6 +75,9 @@
         popup_duration: '4.2',
         max_popups: '4',
         min_bet_popup: '0',
+        show_popup_avatars: 'true',
+        popup_cooldown: '0',
+        popup_rate: '6',
 
         glass_material: 'smoked',
         glass_tint: '0',
@@ -96,6 +102,7 @@
         sound_locked: 'synth',
         sound_paid: 'synth',
         sound_refunded: 'synth',
+        sound_whale: 'synth',
         sound_level: '1',
         show_bg: 'gameplay'
     };
@@ -115,6 +122,12 @@
         const presetSave = document.getElementById('preset-save');
         const presetSaveAs = document.getElementById('preset-saveas');
         const presetDelete = document.getElementById('preset-delete');
+        const presetExport = document.getElementById('preset-export');
+        const presetImport = document.getElementById('preset-import');
+        const presetImportFile = document.getElementById('preset-import-file');
+        const urlImportInput = document.getElementById('url-import-input');
+        const urlImportBtn = document.getElementById('url-import-btn');
+        const urlImportStatus = document.getElementById('url-import-status');
         const dashboardFrame = document.getElementById('dash-preview-frame');
         const loginFrame = document.getElementById('login-preview-frame');
 
@@ -301,7 +314,129 @@
             if (presetSave) presetSave.addEventListener('click', saveActivePreset);
             if (presetSaveAs) presetSaveAs.addEventListener('click', savePresetAs);
             if (presetDelete) presetDelete.addEventListener('click', deleteActivePreset);
+            if (presetExport) presetExport.addEventListener('click', exportLooks);
+            if (presetImport && presetImportFile) {
+                presetImport.addEventListener('click', () => presetImportFile.click());
+                presetImportFile.addEventListener('change', importLooksFile);
+            }
         })();
+
+        /* ---- Audition cues ------------------------------------------------
+           The dashboard runs the same js/audio.js cue engine as the overlay,
+           so a Test button plays exactly what OBS will play with the current
+           selects. The click is the user gesture browsers require before
+           audio may start, which is why auditioning belongs here and not as
+           an automatic preview. */
+        let cueAudio = null;
+        document.querySelectorAll('.cue-test').forEach(button => {
+            button.addEventListener('click', () => {
+                const kind = button.getAttribute('data-cue');
+                if (!kind || !window.RateHiveAudio) return;
+                if (!cueAudio) cueAudio = new window.RateHiveAudio();
+                cueAudio.setConfig({
+                    volume: parseFloat(value('sound_volume')) || 0,
+                    sampleLevel: parseFloat(value('sound_level')) || 1,
+                    modes: {
+                        start: value('sound_start'),
+                        locked: value('sound_locked'),
+                        paid: value('sound_paid'),
+                        refunded: value('sound_refunded'),
+                        whale: value('sound_whale')
+                    }
+                });
+                cueAudio.play(kind);
+                const original = button.textContent;
+                button.textContent = '\u266A Playing';
+                setTimeout(() => { button.textContent = original; }, 900);
+            });
+        });
+
+        /* ---- Import settings from an overlay URL --------------------------
+           The reverse of the URL builder. The overlay merges a saved look
+           with explicit URL params (params win), so the import mirrors that:
+           a ?preset=Name that resolves here is loaded first, then every
+           control whose id appears in the query or fragment is applied on
+           top. Transport keys (preview, client_id, access_token) are not
+           dials and are ignored. */
+        function importSettingsFromUrl(raw) {
+            const text = String(raw || '').trim();
+            if (!text) return { ok: false, reason: 'Paste an overlay URL first.' };
+            let url;
+            try {
+                url = new URL(text, window.location.href);
+            } catch (error) {
+                return { ok: false, reason: 'That does not look like a URL.' };
+            }
+            const params = new URLSearchParams(url.search);
+            if (url.hash && url.hash.length > 1) {
+                const hashParams = new URLSearchParams(url.hash.slice(1));
+                hashParams.forEach((val, key) => { if (!params.has(key)) params.set(key, val); });
+            }
+
+            const store = readPresets();
+            const presetName = params.get('preset') || '';
+            let presetApplied = '';
+            if (presetName && store.presets[presetName]) {
+                applyValues(DEFAULTS);
+                applyValues(store.presets[presetName]);
+                store.active = presetName;
+                writePresets(store);
+                renderPresetOptions(store);
+                presetApplied = presetName;
+            }
+
+            const data = {};
+            let matched = 0;
+            document.querySelectorAll('#settings-form input, #settings-form select').forEach(el => {
+                if (!el.id || !params.has(el.id)) return;
+                const val = params.get(el.id);
+                if (el.type === 'checkbox') {
+                    data[el.id] = (val === 'true' || val === '1' || val === 'on') ? 'true' : 'false';
+                    matched += 1;
+                } else if (el.tagName === 'SELECT') {
+                    // Only accept a value the select actually offers, so a
+                    // typo in a hand-edited URL cannot blank a control.
+                    if (Array.from(el.options).some(opt => opt.value === val)) {
+                        data[el.id] = val;
+                        matched += 1;
+                    }
+                } else {
+                    data[el.id] = val;
+                    matched += 1;
+                }
+            });
+            if (!matched && !presetApplied) {
+                return { ok: false, reason: 'No RateHive settings found in that URL.' };
+            }
+            applyValues(data);
+            updateReadouts();
+            saveSettings();
+            markPresetDirty();
+            syncDashboard();
+            generateUrl();
+            return {
+                ok: true,
+                reason: (presetApplied ? 'Look "' + presetApplied + '" loaded; ' : '')
+                    + (matched ? matched + ' setting' + (matched === 1 ? '' : 's') + ' loaded from the URL.' : 'no URL overrides.')
+            };
+        }
+
+        if (urlImportBtn && urlImportInput) {
+            const runImport = () => {
+                const result = importSettingsFromUrl(urlImportInput.value);
+                if (urlImportStatus) {
+                    urlImportStatus.textContent = result.reason;
+                    urlImportStatus.classList.toggle('is-error', !result.ok);
+                }
+            };
+            urlImportBtn.addEventListener('click', runImport);
+            urlImportInput.addEventListener('keydown', event => {
+                if (event.key === 'Enter') {
+                    event.preventDefault();
+                    runImport();
+                }
+            });
+        }
 
         copyButton.addEventListener('click', async () => {
             const text = obsInput.value;
@@ -366,11 +501,19 @@
             return el ? el.value : DEFAULTS[id];
         }
 
+        function checked(id, fallback) {
+            const el = document.getElementById(id);
+            return el ? el.checked : fallback;
+        }
+
         function readConfig() {
             return {
                 includeTwoOptions: value('include_two_options') === 'true',
                 showTitle: value('show_title') === 'true',
                 showTimer: value('show_timer') === 'true',
+                timerFormat: value('timer_format'),
+                timerRing: checked('timer_ring', false),
+                timerClosingNote: checked('timer_closing_note', false),
                 showPercentages: value('show_percentages') === 'true',
                 showVoterCount: value('show_voters') === 'true',
                 numberFormat: value('number_format'),
@@ -399,6 +542,9 @@
                 popupDuration: parseFloat(value('popup_duration')) || 4.2,
                 maxPopups: parseInt(value('max_popups'), 10) || 4,
                 minBetPopup: parseInt(value('min_bet_popup'), 10) || 0,
+                popupAvatars: checked('show_popup_avatars', true),
+                popupCooldown: parseFloat(value('popup_cooldown')) || 0,
+                popupRate: parseFloat(value('popup_rate')) || 6,
 
                 confettiMode: value('confetti_mode'),
                 confettiIntensity: value('confetti_intensity'),
@@ -409,6 +555,7 @@
                 soundLocked: value('sound_locked'),
                 soundPaid: value('sound_paid'),
                 soundRefunded: value('sound_refunded'),
+                soundWhale: value('sound_whale'),
                 soundLevel: parseFloat(value('sound_level')) || 1,
                 glassMaterial: value('glass_material'),
                 glassTint: parseFloat(value('glass_tint')) || 0,
@@ -503,10 +650,20 @@
             const alertEl = document.getElementById('enable_live_alert');
             const alertStateEl = document.getElementById('enable_live_alert_state');
             if (alertEl && alertStateEl) alertStateEl.textContent = alertEl.checked ? 'On' : 'Off';
+            // Newer switches share one readout rule: the state span next to the
+            // knob mirrors the checkbox.
+            ['timer_ring', 'timer_closing_note', 'show_popup_avatars'].forEach(id => {
+                const el = document.getElementById(id);
+                const stateEl = document.getElementById(id + '_state');
+                if (el && stateEl) stateEl.textContent = el.checked ? 'On' : 'Off';
+            });
             const set = (id, text) => {
                 const el = document.getElementById(id);
                 if (el) el.textContent = text;
             };
+            const cooldown = parseFloat(value('popup_cooldown')) || 0;
+            set('val_popup_cooldown', cooldown > 0 ? `${cooldown}s` : 'Off');
+            set('val_popup_rate', `${parseInt(value('popup_rate'), 10) || 6} / sec`);
             // Signed tint reads better as a direction than as a raw -1..1.
             const tint = parseFloat(value('glass_tint')) || 0;
             const tintPct = Math.round(Math.abs(tint) * 100);
@@ -695,6 +852,88 @@
             writePresets(store);
             renderPresetOptions(store);
             markPresetDirty();
+        }
+
+        // Looks are stored in localStorage, per browser. Export/import moves
+        // them between machines and gives them a backup that survives clearing
+        // site data. A look from a file is untrusted input, so only ids that
+        // exist as controls, and only primitive values, are kept.
+        function sanitizeLook(raw) {
+            const clean = {};
+            if (!raw || typeof raw !== 'object') return clean;
+            document.querySelectorAll('#settings-form input, #settings-form select').forEach(el => {
+                if (!el.id || !(el.id in raw)) return;
+                const val = raw[el.id];
+                if (typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean') {
+                    clean[el.id] = String(val);
+                }
+            });
+            return clean;
+        }
+
+        function exportLooks() {
+            const store = readPresets();
+            const names = Object.keys(store.presets);
+            if (!names.length) {
+                window.alert('No saved looks to export yet. Save one first.');
+                return;
+            }
+            const payload = JSON.stringify({
+                app: 'ratehive',
+                kind: 'looks',
+                version: 1,
+                exportedAt: new Date().toISOString(),
+                presets: store.presets
+            }, null, 2);
+            const blob = new Blob([payload], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = 'ratehive-looks.json';
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1500);
+        }
+
+        function importLooksFile() {
+            const input = presetImportFile;
+            const file = input && input.files && input.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+                input.value = '';
+                let parsed = null;
+                try { parsed = JSON.parse(String(reader.result || '')); } catch (error) { parsed = null; }
+                const incoming = parsed && parsed.presets && typeof parsed.presets === 'object' ? parsed.presets : null;
+                if (!incoming) {
+                    window.alert('That file does not contain RateHive looks.');
+                    return;
+                }
+                const store = readPresets();
+                let added = 0;
+                let skipped = 0;
+                Object.keys(incoming).forEach(name => {
+                    const cleanName = String(name).trim();
+                    if (!cleanName) return;
+                    if (store.presets[cleanName] && !window.confirm('"' + cleanName + '" already exists here. Overwrite it?')) {
+                        skipped += 1;
+                        return;
+                    }
+                    store.presets[cleanName] = sanitizeLook(incoming[name]);
+                    added += 1;
+                });
+                writePresets(store);
+                renderPresetOptions(store);
+                markPresetDirty();
+                window.alert('Imported ' + added + ' look' + (added === 1 ? '' : 's')
+                    + (skipped ? ' (' + skipped + ' kept as they were)' : '') + '.');
+            };
+            reader.onerror = () => {
+                input.value = '';
+                window.alert('Could not read that file.');
+            };
+            reader.readAsText(file);
         }
 
         // A real token is one Twitch actually issued. The demo session sets a

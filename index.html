@@ -136,6 +136,9 @@
                     <button type="button" class="btn btn-secondary preset-btn" id="preset-save">Save</button>
                     <button type="button" class="btn btn-secondary preset-btn" id="preset-saveas">Save As&hellip;</button>
                     <button type="button" class="btn btn-secondary preset-btn" id="preset-delete">Delete</button>
+                    <button type="button" class="btn btn-secondary preset-btn" id="preset-export" title="Download every saved look as a JSON file">Export&hellip;</button>
+                    <button type="button" class="btn btn-secondary preset-btn" id="preset-import" title="Load looks from a previously exported JSON file">Import&hellip;</button>
+                    <input type="file" id="preset-import-file" accept="application/json,.json" hidden>
                 </div>
             </div>
 
@@ -180,6 +183,35 @@
                     </div>
 
                     <div class="setting-group">
+                        <label for="timer_format">Timer Format</label>
+                        <span class="hint">Always <strong>MM:SS</strong>, or <strong>Short</strong>: bare seconds under a minute (45s), then m:ss.</span>
+                        <select id="timer_format">
+                            <option value="clock" selected>Clock (01:30, 00:45)</option>
+                            <option value="short">Short (1:30, 45s)</option>
+                        </select>
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="timer_ring">Countdown Ring</label>
+                        <span class="hint">A progress ring around the timer that drains as the prediction window runs out and warms to amber, then red, in the final seconds.</span>
+                        <label class="switch-row" for="timer_ring">
+                            <input type="checkbox" class="switch" id="timer_ring">
+                            <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+                            <span class="switch-state" id="timer_ring_state">Off</span>
+                        </label>
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="timer_closing_note">Closing Soon Label</label>
+                        <span class="hint">Shows a blinking <strong>CLOSING SOON</strong> label inside the timer during the last 15 seconds.</span>
+                        <label class="switch-row" for="timer_closing_note">
+                            <input type="checkbox" class="switch" id="timer_closing_note">
+                            <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+                            <span class="switch-state" id="timer_closing_note_state">Off</span>
+                        </label>
+                    </div>
+
+                    <div class="setting-group">
                         <label for="show_percentages">Outcome Odds (%)</label>
                         <span class="hint">Show percentage share pill inside each option bar.</span>
                         <select id="show_percentages">
@@ -221,13 +253,16 @@
 
                     <div class="setting-group">
                         <label for="layout_mode">Bar Layout Style</label>
-                        <span class="hint">Side-by-side expanding bars, vertical rows, floating pills, or a vertical bar chart.</span>
+                        <span class="hint">Side-by-side expanding bars, stacked rows, floating pills, vertical columns / rows, one split tug-of-war bar, a ranked leaderboard, or a spotlight on the leader.</span>
                         <select id="layout_mode">
                             <option value="horizontal" selected>Horizontal Expanding Bars (Classic)</option>
                             <option value="stacked">Stacked Progress Rows</option>
                             <option value="pills">Floating Grid Pills</option>
                             <option value="columns">Vertical Columns &mdash; level rises up</option>
                             <option value="vertical-rows">Vertical Rows &mdash; level rises up</option>
+                            <option value="tug">Tug-of-War &mdash; one bar split by share</option>
+                            <option value="leaderboard">Leaderboard &mdash; ranked rows that reorder</option>
+                            <option value="spotlight">Spotlight &mdash; leader big, chasers below</option>
                         </select>
                     </div>
 
@@ -542,6 +577,28 @@
                         <span class="hint">Ignore tiny bets below this point threshold (0 = show all).</span>
                         <input type="number" id="min_bet_popup" value="0" min="0" max="1000000" step="50">
                     </div>
+
+                    <div class="setting-group">
+                        <label for="show_popup_avatars">Show Avatars</label>
+                        <span class="hint">Off drops the avatar ring and live dot so the popup is just name, amount and option.</span>
+                        <label class="switch-row" for="show_popup_avatars">
+                            <input type="checkbox" class="switch" id="show_popup_avatars" checked>
+                            <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+                            <span class="switch-state" id="show_popup_avatars_state">On</span>
+                        </label>
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="popup_cooldown">Per-Viewer Cooldown <span class="range-val" id="val_popup_cooldown">Off</span></label>
+                        <span class="hint">After a viewer's popup appears, ignore their next popups for this many seconds so one person spamming small bets cannot flood the stack. 0 = off.</span>
+                        <input type="range" id="popup_cooldown" value="0" min="0" max="30" step="1">
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="popup_rate">Popup Rate <span class="range-val" id="val_popup_rate">6 / sec</span></label>
+                        <span class="hint">Maximum popups shown per second when a burst of bets arrives. The rest queue up rather than being dropped.</span>
+                        <input type="range" id="popup_rate" value="6" min="1" max="10" step="1">
+                    </div>
                 </div>
 
                 <div class="section-heading">Confetti, Sound Effects &amp; Post-Win Showcase</div>
@@ -610,6 +667,7 @@
                             <option value="both">Both (alert + arpeggio)</option>
                             <option value="off">Off</option>
                         </select>
+                        <button type="button" class="btn-chip cue-test" data-cue="start">&#9654; Test</button>
                     </div>
 
                     <div class="setting-group">
@@ -621,6 +679,7 @@
                             <option value="both">Both</option>
                             <option value="off">Off</option>
                         </select>
+                        <button type="button" class="btn-chip cue-test" data-cue="locked">&#9654; Test</button>
                     </div>
 
                     <div class="setting-group">
@@ -632,6 +691,7 @@
                             <option value="both">Both</option>
                             <option value="off">Off</option>
                         </select>
+                        <button type="button" class="btn-chip cue-test" data-cue="paid">&#9654; Test</button>
                     </div>
 
                     <div class="setting-group">
@@ -643,11 +703,24 @@
                             <option value="both">Both</option>
                             <option value="off">Off</option>
                         </select>
+                        <button type="button" class="btn-chip cue-test" data-cue="refunded">&#9654; Test</button>
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="sound_whale">Whale Bet</label>
+                        <span class="hint">Fires with the big-bet popup, the bar surge and the sparkle burst. The sample is RateHive's own glass sparkle (A5&ndash;D6&ndash;G6&ndash;D7); the original is the three-note synth recipe.</span>
+                        <select id="sound_whale">
+                            <option value="sample">Glass sparkle (sample)</option>
+                            <option value="synth" selected>Synthesized sparkle (original)</option>
+                            <option value="both">Both</option>
+                            <option value="off">Off</option>
+                        </select>
+                        <button type="button" class="btn-chip cue-test" data-cue="whale">&#9654; Test</button>
                     </div>
 
                     <div class="setting-group">
                         <label for="sound_level">Sample Level <span class="range-val" id="val_sound_level">1.00x</span></label>
-                        <span class="hint">Trims the sampled cues only. The pack arrives peak-normalised hotter than the synthesized cues, so this balances the two without touching the master volume above. Whale-bet sparkles stay synthesized — they belong to a popup, not to a prediction state.</span>
+                        <span class="hint">Trims the sampled cues only. The pack arrives peak-normalised hotter than the synthesized cues, so this balances the two without touching the master volume above. The whale sample is trimmed separately so it sits at the same loudness as the pack.</span>
                         <input type="range" id="sound_level" value="1" min="0" max="2" step="0.05">
                     </div>
                 </div>
@@ -660,6 +733,11 @@
                     <input type="text" id="obs-url" readonly value="Loading...">
                     <button type="button" class="btn-copy" id="copy-btn">Copy</button>
                 </div>
+                <div class="url-import">
+                    <input type="text" id="url-import-input" placeholder="Paste an overlay URL to load its settings back into the dashboard&hellip;" aria-label="Overlay URL to import">
+                    <button type="button" class="btn btn-secondary preset-btn" id="url-import-btn">Load Settings</button>
+                </div>
+                <p class="url-import-status" id="url-import-status" role="status" aria-live="polite"></p>
                 <p class="security-note" id="token-note" hidden>
                     This URL carries a Twitch token that can read your channel's predictions. Anyone who
                     has the URL can use it until the token expires &mdash; keep it out of screenshots and
@@ -677,6 +755,7 @@
         </div>
     </div>
 
+    <script src="js/audio.js"></script>
     <script src="js/dashboard.js"></script>
 </body>
 </html>

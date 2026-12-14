@@ -142,6 +142,43 @@
     clip-path: none;
 }
 
+/* ---- 3c. Classic in tug-of-war, leaderboard and spotlight ---------------
+   Same problem as the vertical layouts above: Classic's weight formula
+   (flex-grow from --fill-ratio * --rh-weight-k) is its own encoding of the
+   level, and the new layouts already use flex-grow for their geometry. Left
+   alone, Classic would either double-encode the level or paint full-bleed
+   fills that show nothing.
+
+   - tug: the segment width is the share; the capsule itself carries the
+     outcome colour because its fill layer is switched off by the base sheet.
+   - leaderboard / spotlight: rows are full width, so the level moves back
+     into the fill and grows from the left edge. */
+#rh-root[data-preset="classic"][data-layout="tug"] .rh-bar {
+    flex: max(var(--fill-ratio, 0), 0.04) 1 0;
+    background: linear-gradient(180deg,
+        var(--bar-color-light, var(--bar-color, #ec4899)) 0%,
+        var(--bar-color, #ec4899) 45%,
+        var(--bar-color-dark, #9d174d) 100%);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border-radius: var(--rh-radius);
+}
+
+#rh-root[data-preset="classic"][data-layout="leaderboard"] .rh-bar {
+    flex-grow: 1;
+}
+
+#rh-root[data-preset="classic"][data-layout="leaderboard"] .rh-bar-fill,
+#rh-root[data-preset="classic"][data-layout="spotlight"] .rh-bar-fill {
+    inset: 0;
+    width: 100%;
+    height: auto;
+    transform-origin: left center;
+    transform: scaleX(var(--fill-active));
+    border-radius: inherit;
+    clip-path: none;
+}
+
 /* ---- 4. The header becomes its own capsule ----------------------------- */
 #rh-root[data-preset="classic"] .rh-header {
     padding: 10px 16px;

@@ -10,16 +10,20 @@ celebrated with sparkle confetti.
 ## Features
 
 - 2–10 option predictions with proportional live bars, percentages, voter counts, and countdown timer
-- Live "who is betting" popups with viewer avatar, name, points, and backed option
+- Live "who is betting" popups with viewer avatar, name, points, and backed option — with optional avatars, a per-viewer cooldown, and a drain-rate dial (1–10 popups/sec) so a raid cannot flood the stack
 - A "Voting is live" alert when a prediction opens, and an optional frosted reading backdrop for bright gameplay
-- Sampled sound cues for start, lock, payout and refund — each can play the pack sound, the original synthesized tone, both, or nothing
+- Sampled sound cues for start, lock, payout and refund — each can play the pack sound, the original synthesized tone, both, or nothing — plus an optional glass-sparkle sample for whale bets; every cue has a **▶ Test** button in the dashboard that plays exactly what OBS will play
 - Compact mode: capsules and bet popups only — no title bar, timer, results cards or panel
 - Spring Intensity and Motion Tempo as independent dials, so overshoot and duration are tuned separately; ambient motion (drifting water, timer streak) is exempt from tempo
 - Top-predictor chat-color tinting, or curated color themes (Neon Cyber, Sunset Gold, Royal Amethyst, Emerald Mint)
-- Lock and result animations with confetti (paid / refunded states)
+- Lock and result animations with confetti (paid / refunded states), staged as a beat: stamp → losers dim → winner surge → crown → confetti in the winner's colour → results cards
 - Extensive dashboard customization: overlay design (RateHive / Classic), layout, fonts, corner radius, popups, and confetti — every setting updates the preview and OBS URL in real time
-- Five bar layouts: horizontal capsules, stacked progress rows, floating grid pills, vertical columns and vertical rows — the last two put the level on the vertical axis, growing up from the floor. Vertical columns is the compact one: roughly 1:2 portrait capsules, so the whole stack stays narrow enough to sit in a corner without a panel behind it
-- Named saved looks: save the whole dashboard as a look ("Compact", "Starting Soon"), switch between them in one click, and each one produces its own OBS URL — so a single dashboard can feed several browser sources
+- Eight bar layouts: horizontal capsules, stacked progress rows, floating grid pills, vertical columns and vertical rows (level grows up from the floor), plus **tug-of-war** (one capsule split between the options by share), **leaderboard** (ranked rows with rank badges that reorder as the lead changes) and **spotlight** (the leader gets a tall row, the chasers sit as chips underneath). The two vertical layouts are the compact ones: roughly 1:2 portrait capsules, narrow enough to sit in a corner without a panel behind them
+- Live race feedback: an **overtake** moment when the lead changes hands (new leader pulses with a light sweep, the dethroned row flashes cold), and a **photo finish** in the last 15 seconds when the top two are within 8 points of share (both rows breathe, the runner-up warms to amber)
+- Timer options: **clock** (`01:30`, `00:45`) or **short** (`1:30`, `45s` under a minute), an optional **countdown ring** that drains around the pill and turns amber then red, and a blinking **CLOSING SOON** note in the final 15 seconds
+- Named saved looks: save the whole dashboard as a look ("Compact", "Starting Soon"), switch between them in one click, and each one produces its own OBS URL — so a single dashboard can feed several browser sources. Looks can be **exported / imported** as a JSON file, and any overlay URL can be pasted back into the dashboard to restore its settings
+- Self-hosted Outfit font (the default family) with system fallbacks, so the overlay never depends on Google Fonts being reachable
+- Resilient Twitch bridge: an expired or revoked token is reported and stops retrying instead of hammering Twitch; transient failures and dropped sockets back off exponentially (3s → 30s) before giving up with an on-screen notice; and several overlays can share one token without deleting each other's subscriptions
 
 ## Rendering engines
 
@@ -80,6 +84,16 @@ python -m http.server 8000
 
 Then open `http://localhost:8000/index.html`. The sandbox preview works without logging in.
 
+## Tests
+
+From the project root (the folder holding `build.mjs`), `npm test` builds `dist`,
+serves it on `127.0.0.1:8055`, and runs every suite in `tests/` against the
+built output — the bridge unit tests in Node, and headless-browser suites for
+the overlay, the dashboard and `obs-test.html`. `npm test -- vert` runs only the
+suites whose name contains "vert". It needs Node 22+ and a Chromium-based
+browser (Edge or Chrome; point `RH_BROWSER` at one if it is somewhere else) and
+has no npm dependencies. The `tests/` folder is not part of the published site.
+
 ## Testing in OBS
 
 Run `obs-test.bat` from the project root. It builds the site, serves it on port
@@ -135,7 +149,19 @@ prediction segment, a compact one for gameplay.
 The label under the heading is honest about state: a look you have edited since
 saving reads *modified* (amber) until you press **Save**, and the saved copy is
 not touched until then. Looks live in `localStorage`, per browser, so they are
-not synced anywhere.
+not synced anywhere — use **Export…** to download every saved look as
+`ratehive-looks.json` (a backup that survives clearing site data, or a way to
+move them to another machine), and **Import…** to read one back. An imported
+look is untrusted input: only ids that exist as dashboard controls, and only
+primitive values, are kept.
+
+**Importing settings from a URL.** Paste any overlay URL into the box under the
+URL builder and press **Load Settings**. A `?preset=Name` that resolves in this
+browser is loaded first, then every dial whose id appears in the query or the
+fragment is applied on top — the same "explicit parameters win" rule the overlay
+itself uses. Transport keys (`preview`, `client_id`, `access_token`) are ignored,
+and an unknown select value is skipped rather than blanking the control, so a
+hand-edited URL cannot leave the dashboard in a state the overlay would reject.
 
 A look can also be addressed by name:
 

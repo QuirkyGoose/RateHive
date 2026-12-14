@@ -281,13 +281,43 @@
         return fill;
     }
 
+    // The entrance class has to come off once the bars have arrived. While it
+    // stays on, any DOM move (the ranked layouts reorder rows with appendChild
+    // on every lead change) removes and re-inserts the row, which restarts
+    // rh-bar-in - the row would blink out and drop in again instead of gliding.
+    // The last child has the longest stagger delay, so its animationend is the
+    // end of the whole entrance; a fallback timer covers reduced motion and
+    // tabs where animations never run.
+    let enteringTimer = null;
+    function endEntering(bars) {
+        if (enteringTimer) { clearTimeout(enteringTimer); enteringTimer = null; }
+        if (bars) bars.classList.remove('is-entering');
+    }
+    function armEntering(bars) {
+        if (!bars) return;
+        if (enteringTimer) { clearTimeout(enteringTimer); enteringTimer = null; }
+        const done = event => {
+            if (event && (event.animationName !== 'rh-bar-in' || event.target !== bars.lastElementChild)) return;
+            bars.removeEventListener('animationend', done);
+            endEntering(bars);
+        };
+        bars.addEventListener('animationend', done);
+        enteringTimer = global.setTimeout(() => {
+            bars.removeEventListener('animationend', done);
+            endEntering(bars);
+        }, 3000);
+    }
+
     // --------------------------------------------------------- choreography --
     // Entering: drop is-exited so the shell can transition in, then flip
     // is-visible. Removing and re-adding is-visible in the same frame would be
     // collapsed by the style engine, so force a reflow between them.
     function enter(shell, stage, bars, animate) {
         if (shell) shell.classList.remove('is-exited');
-        if (bars) bars.classList.toggle('is-entering', Boolean(animate));
+        if (bars) {
+            bars.classList.toggle('is-entering', Boolean(animate));
+            if (animate) armEntering(bars); else endEntering(null);
+        }
         if (!stage) return;
         stage.classList.remove('is-dimmed');
         if (!animate) {
@@ -324,6 +354,7 @@
             bars.classList.remove('is-entering');
             void bars.offsetWidth;
             bars.classList.add('is-entering');
+            armEntering(bars);
         }
         return true;
     }

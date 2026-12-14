@@ -1037,6 +1037,83 @@
     to { opacity: 1; transform: translateX(0); }
 }
 
+/* ---- Edge strip: bet popups at strip scale --------------------------------
+   The strip's type is micro (--rh-edge-fs), so a full-size popup chip would
+   read as a billboard floating under a ticker. Same markup, same choreography
+   — only the sizes shrink: avatar ring, coin, paddings, gaps, outcome pill
+   and the entrance rise. Placed after the popup-style rules so it wins the
+   tie at equal specificity. */
+#rh-root[data-layout="edge"] .rh-bet-popup {
+    gap: 5px;
+    padding: 3px 10px 3px 4px;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+    backdrop-filter: blur(12px) saturate(1.4);
+    -webkit-backdrop-filter: blur(12px) saturate(1.4);
+    font-size: calc(var(--rh-font-size) * 0.6);
+    --pop-rise: 8px;
+}
+
+#rh-root[data-layout="edge"][data-popup-pos="above"] .rh-bet-popup,
+#rh-root[data-layout="edge"][data-popup-pos="top-left"] .rh-bet-popup,
+#rh-root[data-layout="edge"][data-popup-pos="top-right"] .rh-bet-popup {
+    --pop-rise: -8px;
+}
+
+#rh-root[data-layout="edge"] .rh-bet-popup.is-whale {
+    border-width: 1.25px;
+}
+
+#rh-root[data-layout="edge"] .rh-bet-avatar-ring {
+    width: 16px;
+    height: 16px;
+    padding: 1px;
+}
+
+#rh-root[data-layout="edge"] .rh-bet-avatar-ring::after {
+    width: 5px;
+    height: 5px;
+    border-width: 1px;
+    box-shadow: 0 0 4px rgba(127, 199, 154, 0.8);
+}
+
+#rh-root[data-layout="edge"] .rh-bet-avatar-fallback {
+    font-size: 0.72em;
+}
+
+#rh-root[data-layout="edge"] .rh-bet-body {
+    gap: 4px;
+}
+
+#rh-root[data-layout="edge"] .rh-cp-icon {
+    width: 10px;
+    height: 10px;
+}
+
+#rh-root[data-layout="edge"] .rh-bet-outcome {
+    padding: 1px 6px;
+    font-size: 0.92em;
+    max-width: 130px;
+}
+
+/* stacked-card keeps its two-line shape, just at strip scale */
+#rh-root[data-layout="edge"][data-popup-style="stacked-card"] .rh-bet-popup {
+    border-radius: 9px;
+    padding: 5px 10px 5px 5px;
+}
+
+#rh-root[data-layout="edge"][data-popup-style="stacked-card"] .rh-bet-avatar-ring {
+    width: 18px;
+    height: 18px;
+}
+
+#rh-root[data-layout="edge"][data-popup-style="stacked-card"] .rh-bet-body {
+    gap: 1px 4px;
+}
+
+#rh-root[data-layout="edge"][data-popup-style="stacked-card"] .rh-bet-user {
+    font-size: 1em;
+}
+
 @keyframes rh-results-in {
     from { opacity: 0; transform: translateY(6px); }
     to { opacity: 1; transform: translateY(0); }

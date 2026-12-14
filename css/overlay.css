@@ -1235,6 +1235,7 @@ body {
     right: 0;
     margin: 0;
     flex-wrap: wrap;
+    gap: 5px 6px;
 }
 
 #rh-root[data-layout="edge"][data-position^="bottom-"] .rh-popups-inline {
@@ -1244,6 +1245,18 @@ body {
 
 #rh-root[data-layout="edge"] .rh-popups-inline:empty {
     display: none;
+}
+
+/* While the "voting is live" tab hangs under the strip, the popup row waits
+   below it (5px gap + 18px tab + 7px breathing room) instead of stacking on
+   top of it; same step upward when the strip is docked to the bottom border. */
+#rh-root[data-layout="edge"]:has(.rh-live-alert.is-in) .rh-popups-inline {
+    top: calc(100% + 30px);
+}
+
+#rh-root[data-layout="edge"][data-position^="bottom-"]:has(.rh-live-alert.is-in) .rh-popups-inline {
+    top: auto;
+    bottom: calc(100% + 30px);
 }
 
 #rh-root[data-layout="edge"] .rh-results {

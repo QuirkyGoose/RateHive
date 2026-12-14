@@ -178,8 +178,11 @@ docked-tab material in `luminous-engine.css`, the alert and stamp placement in
   keeps the flat row shadow and swaps the inline crown for the 3D one (scaled
   0.62 in `flyCrown()`). Inline bet popups are `position: absolute` just
   outside the stage (below, or above for bottom anchors) so they never resize
-  the strip, and the per-option voter label is dropped because the header
-  already shows the total.
+  the strip; they are also drawn at strip scale (10.8px type, 16px avatar
+  ring, ~25px tall against the standard 44px, halved rise) and, while the
+  live alert hangs under the strip, the popup row steps below it
+  (`#rh-root:has(.rh-live-alert.is-in) .rh-popups-inline`). The per-option
+  voter label is dropped because the header already shows the total.
 
 **Reordering is a FLIP on `translate`, not `transform`.** The DOM order *is*
 the display order — flexbox does the rest — so `syncRankOrder()` measures every

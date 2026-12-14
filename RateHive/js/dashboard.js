@@ -3,6 +3,14 @@
     'use strict';
 
     const STORAGE_KEY = 'ratehive_settings_v1';
+    // Named looks: { active, presets: { name: { fieldId: value } } }. Kept
+    // apart from the working copy above so "unsaved changes" is a real state
+    // rather than something inferred from a single blob.
+    const PRESETS_KEY = 'ratehive_presets_v1';
+    // The OAuth token lives for the tab, not the browser: it survives a reload
+    // but not closing the tab, and it is kept out of the address bar, which is
+    // the most-screenshotted thing on a streamer's desktop.
+    const TOKEN_KEY = 'ratehive_token_v1';
     const CLIENT_ID_KEY = 'ratehive_twitch_client_id';
     const DEMO_TOKEN = 'demo-preview-token';
     // Public Twitch application Client ID (not a secret). A ?client_id= URL
@@ -99,6 +107,14 @@
         const copyButton = document.getElementById('copy-btn');
         const resetButton = document.getElementById('reset-btn');
         const obsInput = document.getElementById('obs-url');
+        const obsHeading = document.getElementById('obs-heading');
+        const obsHint = document.getElementById('obs-hint');
+        const tokenNote = document.getElementById('token-note');
+        const presetSelect = document.getElementById('preset-select');
+        const presetState = document.getElementById('preset-state');
+        const presetSave = document.getElementById('preset-save');
+        const presetSaveAs = document.getElementById('preset-saveas');
+        const presetDelete = document.getElementById('preset-delete');
         const dashboardFrame = document.getElementById('dash-preview-frame');
         const loginFrame = document.getElementById('login-preview-frame');
 
@@ -140,6 +156,7 @@
                             // Token expired/revoked: fall back to the login panel
                             // instead of masquerading as a demo session.
                             accessToken = '';
+                            try { sessionStorage.removeItem(TOKEN_KEY); } catch (error) { /* ignore */ }
                             dashboardPanel.classList.add('hidden');
                             loginPanel.classList.remove('hidden');
                             window.scrollTo(0, 0);
@@ -162,14 +179,30 @@
             });
         }
 
-        if (window.location.hash && window.location.hash.length > 1) {
-            const parsed = new URLSearchParams(window.location.hash.slice(1));
-            const token = parsed.get('access_token');
-            if (token) {
-                accessToken = token;
-                showDashboard();
+        // Token intake. A fresh OAuth round-trip arrives in the fragment;
+        // a reload falls back to the tab's session so you do not have to
+        // reconnect mid-stream. Either way the token is then scrubbed out of
+        // the address bar - it is a full streamer-scope credential and the
+        // address bar is the easiest thing to leak in a screenshot.
+        (function intakeToken() {
+            let fromHash = '';
+            if (window.location.hash && window.location.hash.length > 1) {
+                fromHash = new URLSearchParams(window.location.hash.slice(1)).get('access_token') || '';
             }
-        }
+            let token = fromHash;
+            if (!token) {
+                try { token = sessionStorage.getItem(TOKEN_KEY) || ''; } catch (error) { /* ignore */ }
+            }
+            if (!token) return;
+            accessToken = token;
+            try { sessionStorage.setItem(TOKEN_KEY, token); } catch (error) { /* ignore */ }
+            if (fromHash) {
+                try {
+                    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+                } catch (error) { /* ignore */ }
+            }
+            showDashboard();
+        })();
 
         // A preset is a starting point, not a lock. It seeds the controls and
         // then gets out of the way - every value below stays editable, and
@@ -220,6 +253,7 @@
                 if (input.id === 'design_preset') applyDesignPreset(input.value);
                 updateReadouts();
                 saveSettings();
+                markPresetDirty();
                 syncDashboard();
                 generateUrl();
             };
@@ -237,10 +271,37 @@
                 });
                 updateReadouts();
                 saveSettings();
+                markPresetDirty();
                 syncDashboard();
                 generateUrl();
             });
         }
+
+        /* ---- Saved looks: wiring ---------------------------------------- */
+        (function wirePresets() {
+            renderPresetOptions(readPresets());
+            markPresetDirty();
+            if (!presetSelect) return;
+
+            presetSelect.addEventListener('change', () => {
+                const name = presetSelect.value;
+                if (!name) {
+                    // Choosing "unsaved" detaches the name but leaves the
+                    // controls alone: you are still editing the same look, it
+                    // is just no longer tied to one.
+                    const detached = readPresets();
+                    detached.active = '';
+                    writePresets(detached);
+                    setPresetState('Unsaved look', false);
+                    return;
+                }
+                loadPreset(name);
+            });
+
+            if (presetSave) presetSave.addEventListener('click', saveActivePreset);
+            if (presetSaveAs) presetSaveAs.addEventListener('click', savePresetAs);
+            if (presetDelete) presetDelete.addEventListener('click', deleteActivePreset);
+        })();
 
         copyButton.addEventListener('click', async () => {
             const text = obsInput.value;
@@ -473,13 +534,29 @@
             set('val_sound_level', `${(parseFloat(value('sound_level')) || 1).toFixed(2)}x`);
         }
 
+        // One read of the form, shared by the working copy, the OBS URL and
+        // the named-look store, so the three can never disagree about what is
+        // currently on screen.
+        function formValues() {
+            const data = {};
+            document.querySelectorAll('#settings-form input, #settings-form select').forEach(el => {
+                data[el.id] = el.type === 'checkbox' ? (el.checked ? 'true' : 'false') : el.value;
+            });
+            return data;
+        }
+
+        function applyValues(data) {
+            Object.entries(data).forEach(([id, stored]) => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                if (el.type === 'checkbox') el.checked = stored === 'true' || stored === true;
+                else el.value = stored;
+            });
+        }
+
         function saveSettings() {
             try {
-                const data = {};
-                document.querySelectorAll('#settings-form input, #settings-form select').forEach(el => {
-                    data[el.id] = el.type === 'checkbox' ? (el.checked ? 'true' : 'false') : el.value;
-                });
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(formValues()));
             } catch (error) {
                 /* Storage can be unavailable in private windows. */
             }
@@ -489,30 +566,182 @@
             try {
                 const raw = localStorage.getItem(STORAGE_KEY);
                 if (!raw) return;
-                const saved = JSON.parse(raw);
-                Object.entries(saved).forEach(([id, stored]) => {
-                    const el = document.getElementById(id);
-                    if (!el) return;
-                    if (el.type === 'checkbox') el.checked = stored === 'true' || stored === true;
-                    else el.value = stored;
-                });
+                applyValues(JSON.parse(raw));
             } catch (error) {
                 /* Ignore malformed or unavailable storage. */
             }
         }
 
+        /* ---- Saved looks --------------------------------------------------
+           A look is a name plus a full copy of the form. Nothing here touches
+           the overlay: switching a look just drives the controls and lets the
+           existing change pipeline rebuild the URL, so there is one code path
+           for "the settings changed" whether a human or a look caused it. */
+        function readPresets() {
+            const empty = { version: 1, active: '', presets: {} };
+            try {
+                const raw = localStorage.getItem(PRESETS_KEY);
+                if (!raw) return empty;
+                const data = JSON.parse(raw);
+                return {
+                    version: 1,
+                    active: typeof data.active === 'string' ? data.active : '',
+                    presets: data.presets && typeof data.presets === 'object' ? data.presets : {}
+                };
+            } catch (error) {
+                return empty;
+            }
+        }
+
+        function writePresets(store) {
+            try {
+                localStorage.setItem(PRESETS_KEY, JSON.stringify(store));
+            } catch (error) {
+                /* Storage can be unavailable in private windows. */
+            }
+        }
+
+        function renderPresetOptions(store) {
+            if (!presetSelect) return;
+            const names = Object.keys(store.presets).sort((a, b) => a.localeCompare(b));
+            presetSelect.textContent = '';
+            const none = document.createElement('option');
+            none.value = '';
+            none.textContent = names.length ? '\u2014 Unsaved look \u2014' : '\u2014 No saved looks yet \u2014';
+            presetSelect.appendChild(none);
+            names.forEach(name => {
+                const opt = document.createElement('option');
+                opt.value = name;
+                opt.textContent = name;
+                presetSelect.appendChild(opt);
+            });
+            presetSelect.value = store.presets[store.active] ? store.active : '';
+        }
+
+        function setPresetState(text, dirty) {
+            if (!presetState) return;
+            presetState.textContent = text;
+            presetState.classList.toggle('is-dirty', Boolean(dirty));
+        }
+
+        // Compares the form against the active look. Cheap enough to run on
+        // every input event, and it is the only thing that makes the label
+        // honest - a look you have since edited is not "saved".
+        function markPresetDirty() {
+            const store = readPresets();
+            const name = store.active;
+            if (!store.presets[name]) {
+                setPresetState('Unsaved look', false);
+                return;
+            }
+            const current = formValues();
+            const saved = store.presets[name];
+            const dirty = Object.keys(current).some(key => String(current[key]) !== String(saved[key]));
+            setPresetState(name + (dirty ? ' \u2014 modified' : ' \u2014 saved'), dirty);
+        }
+
+        function loadPreset(name) {
+            const store = readPresets();
+            const data = store.presets[name];
+            if (!data) return;
+            // Defaults first, then the look. A look saved by an older build is
+            // missing any dial added since, and those must start from their
+            // default rather than from whatever happened to be on screen.
+            applyValues(DEFAULTS);
+            applyValues(data);
+            store.active = name;
+            writePresets(store);
+            renderPresetOptions(store);
+            updateReadouts();
+            saveSettings();
+            syncDashboard();
+            generateUrl();
+            markPresetDirty();
+        }
+
+        function saveActivePreset() {
+            const store = readPresets();
+            if (!store.presets[store.active]) {
+                savePresetAs();
+                return;
+            }
+            store.presets[store.active] = formValues();
+            writePresets(store);
+            renderPresetOptions(store);
+            markPresetDirty();
+        }
+
+        function savePresetAs() {
+            const store = readPresets();
+            const answer = window.prompt('Name this look:', store.active || 'My Look');
+            if (answer === null) return;
+            const name = answer.trim();
+            if (!name) return;
+            if (store.presets[name] && !window.confirm('"' + name + '" already exists. Overwrite it?')) return;
+            store.presets[name] = formValues();
+            store.active = name;
+            writePresets(store);
+            renderPresetOptions(store);
+            markPresetDirty();
+        }
+
+        function deleteActivePreset() {
+            const store = readPresets();
+            const name = store.active;
+            if (!store.presets[name]) return;
+            if (!window.confirm('Delete the saved look "' + name + '"?')) return;
+            delete store.presets[name];
+            store.active = '';
+            writePresets(store);
+            renderPresetOptions(store);
+            markPresetDirty();
+        }
+
+        // A real token is one Twitch actually issued. The demo session sets a
+        // placeholder so the dashboard can be used without an account, and that
+        // placeholder must never end up in a URL the overlay reads as live.
+        function hasLiveToken() {
+            return Boolean(accessToken) && accessToken !== DEMO_TOKEN;
+        }
+
         function generateUrl() {
-            if (!accessToken) return;
             let base = window.location.href.split('#')[0].split('?')[0];
             base = base.substring(0, base.lastIndexOf('/')) + '/overlay.html';
 
             const params = new URLSearchParams();
-            params.append('access_token', accessToken);
-            if (CLIENT_ID) params.append('client_id', CLIENT_ID);
-            document.querySelectorAll('#settings-form input, #settings-form select').forEach(el => {
-                params.append(el.id, el.type === 'checkbox' ? (el.checked ? 'true' : 'false') : el.value);
-            });
-            obsInput.value = `${base}?${params.toString()}`;
+            let fragment = '';
+            if (hasLiveToken()) {
+                // The token rides in the fragment, never the query string.
+                // Fragments are not sent to the server, so it stays out of
+                // access logs and out of the Referer header, and overlay.js
+                // already reads it from there. The client id is public and has
+                // to stay in the query: twitch.js reads it from location.search.
+                const secret = new URLSearchParams();
+                secret.append('access_token', accessToken);
+                fragment = '#' + secret.toString();
+                if (CLIENT_ID) params.append('client_id', CLIENT_ID);
+            } else {
+                // Without Twitch there is no live feed to point at, but the
+                // look still has to be settable in OBS. Emit a preview URL
+                // rather than leaving the box empty: identical settings,
+                // running the sandbox, so the source renders what was designed.
+                params.append('preview', 'true');
+            }
+            Object.entries(formValues()).forEach(([id, val]) => params.append(id, val));
+            obsInput.value = `${base}?${params.toString()}${fragment}`;
+            updateObsCopy();
+        }
+
+        function updateObsCopy() {
+            if (!obsHeading || !obsHint) return;
+            if (tokenNote) tokenNote.hidden = !hasLiveToken();
+            if (hasLiveToken()) {
+                obsHeading.textContent = 'Your OBS Browser Source URL';
+                obsHint.innerHTML = 'Paste this into an OBS <strong>Browser Source</strong> (Width: <strong>1920</strong>, Height: <strong>1080</strong>). Uncheck "Shutdown source when not visible" so active predictions stay connected smoothly.';
+            } else {
+                obsHeading.textContent = 'Your OBS Preview URL';
+                obsHint.innerHTML = 'Not connected to Twitch, so this URL runs the built-in demo instead of live predictions &mdash; use it to set the source up and style it in OBS. It plays a prediction cycle on a loop, including the payouts and cancels. Connect Twitch above and this box becomes your live URL with the same settings.';
+            }
         }
     });
 })();

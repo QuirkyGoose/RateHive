@@ -2,10 +2,38 @@
 (function () {
     'use strict';
 
-    const params = new URLSearchParams(window.location.search);
+    const urlParams = new URLSearchParams(window.location.search);
     const hash = window.location.hash && window.location.hash.length > 1
         ? new URLSearchParams(window.location.hash.slice(1))
         : new URLSearchParams();
+
+    // A saved look can be addressed by name instead of by forty parameters.
+    // The store lives in localStorage, so this only resolves in the profile
+    // that saved it - the dashboard's own preview, or a dashboard opened
+    // inside OBS's browser. OBS's Browser Source keeps a separate profile and
+    // will not see it, which is why the dashboard's URL box stays the reliable
+    // path. A name that does not resolve is reported rather than silently
+    // rendering the defaults, because a wrong-looking overlay with no
+    // explanation is the worst possible failure here.
+    const presetName = urlParams.get('preset') || '';
+    let presetBase = null;
+    if (presetName) {
+        try {
+            const store = JSON.parse(localStorage.getItem('ratehive_presets_v1') || 'null');
+            presetBase = store && store.presets ? store.presets[presetName] || null : null;
+        } catch (error) {
+            /* Storage unavailable (private window, blocked origin). */
+        }
+    }
+
+    // One merged set, explicit URL parameters winning, so a single dial can be
+    // overridden on top of a saved look without duplicating the whole config
+    // into the query string. Everything below reads `params` as before.
+    const params = (() => {
+        const merged = new URLSearchParams(presetBase || {});
+        urlParams.forEach((value, key) => merged.set(key, value));
+        return merged;
+    })();
 
     const bool = (key, fallback) => {
         if (!params.has(key)) return fallback;
@@ -121,6 +149,10 @@
         notice.textContent = 'Open the dashboard and generate an overlay URL to go live.';
         document.body.appendChild(notice);
         requestAnimationFrame(() => notice.classList.add('visible'));
+    }
+
+    if (presetName && !presetBase) {
+        engine.showStatusNotice('Saved look "' + presetName + '" is not in this browser.');
     }
 
     function startSandbox(overlay) {

@@ -328,6 +328,147 @@ body {
     height: max(var(--rh-bar-height), calc(var(--rh-font-size) * 2.85 + 18px));
 }
 
+/* ---- Vertical layouts ----------------------------------------------------
+   Both of these put the LEVEL on the vertical axis: the fill grows upward
+   from the floor instead of expanding to the right. What differs is the
+   horizontal axis —
+
+     columns        one narrow capsule per option, side by side (bar chart)
+     vertical-rows  one full-width row per option, stacked
+
+   `columns` is the compact one. Its width is set by the options, not by the
+   overlay, so it holds its shape at any overlay_width and can sit in a corner
+   with no panel behind it. `vertical-rows` is the same footprint as `stacked`
+   but reads as four level meters rather than four progress bars.
+
+   Only box sizing lives here. The growth axis of the fill is geometry but it
+   is written inside the Laminar engine's fill rules, so the axis flip sits
+   there next to the other layout-driven fill rules, not in this sheet. */
+:root {
+    /* Three and a half capsules tall, half a capsule wide. The 1:2 portrait
+       ratio is what makes this read as a chart rather than as four cards, and
+       Bar Height scales both axes so the existing slider still means
+       something. */
+    --rh-col-height: calc(var(--rh-bar-height) * 3.6);
+}
+
+#rh-root[data-layout="columns"] .rh-bars {
+    flex-direction: row;
+    align-items: stretch;
+    justify-content: center;
+    height: var(--rh-col-height);
+}
+
+#rh-root[data-layout="columns"] .rh-bar {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 100%;
+    /* Half the column height. A column has to stay taller than it is wide or
+       the layout stops reading as a chart. */
+    max-width: calc(var(--rh-col-height) * 0.52);
+}
+
+/* A narrow column cannot hold the one-line layout (title left, numbers right),
+   so the content restacks: title, share and turnout at the top, points on the
+   floor. That split is deliberate — the fill grows up the middle, so the two
+   text blocks sit either side of it instead of being sliced by the crest. */
+#rh-root[data-layout="columns"] .rh-bar-content {
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 1px;
+    min-width: 0;
+    padding: 9px 6px;
+    text-align: center;
+}
+
+#rh-root[data-layout="columns"] .rh-bar-left {
+    flex: none;
+    width: 100%;
+    min-width: 0;
+    justify-content: center;
+    /* The crown takes its own line. Left inline it eats ~15px of an already
+       narrow row, which is the difference between "1st Place" on one line and
+       "1st" / "Place" / "Clutch" being clamped to an ellipsis. */
+    flex-direction: column;
+    gap: 1px;
+}
+
+/* Two lines then ellipsis: a column is too narrow for a long option name, and
+   a single-line ellipsis would cut "Option Three" down to "Opt…". The type is
+   a size down here for the same reason — at the overlay's normal size
+   "Hilarious" alone is wider than the column and every title loses its tail. */
+#rh-root[data-layout="columns"] .rh-outcome-title {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    white-space: normal;
+    overflow: hidden;
+    font-size: calc(var(--rh-font-size) * 0.82);
+    line-height: 1.15;
+}
+
+#rh-root[data-layout="columns"] .rh-bar-right {
+    flex: 1 1 auto;
+    flex-direction: column;
+    align-items: center;
+    /* Percentage and turnout stay at the top; the points value is pushed to
+       the floor, where the fill is always behind it and the crest passes
+       above. */
+    justify-content: space-between;
+    gap: 1px;
+    width: 100%;
+    min-width: 0;
+    padding-bottom: 2px;
+}
+
+/* The percentage is the column's headline, so it leads the stack at a size
+   the one-line layout never uses. */
+#rh-root[data-layout="columns"] .rh-outcome-pct {
+    font-size: calc(var(--rh-font-size) * 1.12);
+}
+
+#rh-root[data-layout="columns"] .rh-outcome-users {
+    font-size: calc(var(--rh-font-size) * 0.74);
+}
+
+#rh-root[data-layout="columns"] .rh-outcome-points {
+    min-width: 0;
+    font-size: calc(var(--rh-font-size) * 0.8);
+}
+
+/* Share and turnout are one joined chip in the one-line layout: adjacent
+   radii, inner borders dropped, a negative margin pulling them together.
+   Stacked in a column that reads as two half-open boxes, so each becomes a
+   whole pill again. */
+#rh-root[data-layout="columns"] .rh-outcome-pct,
+#rh-root[data-layout="columns"] .rh-outcome-users {
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    margin-left: 0;
+}
+
+/* The flying crown is positioned 24px to the left of the winner's title, which
+   in this layout is off the edge of the column — it reads as a stray icon
+   floating beside the panel. The inline crown already sits on its own line
+   above the title here, so the flight has nowhere useful to land. */
+#rh-root[data-layout="columns"] .rh-crown-fly {
+    display: none;
+}
+
+#rh-root[data-layout="vertical-rows"] .rh-bars {
+    flex-direction: column;
+}
+
+#rh-root[data-layout="vertical-rows"] .rh-bar {
+    width: 100%;
+    height: var(--rh-bar-height);
+}
+
+#rh-root[data-layout="vertical-rows"][data-option-lines="two-line"] .rh-bar {
+    height: max(var(--rh-bar-height), calc(var(--rh-font-size) * 2.85 + 18px));
+}
+
 /* ---- Compact mode -------------------------------------------------------
    Capsules and bet popups only: no title bar, no timer, no results cards, no
    panel. The chrome is hidden here; the panel itself is dissolved in

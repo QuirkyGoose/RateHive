@@ -123,6 +123,22 @@
                 </div>
             </div>
 
+            <!-- Saved looks. Deliberately outside #settings-form: every control
+                 inside that form is swept into the OBS URL and the saved-state
+                 blob by id, and a look picker must not become a parameter. -->
+            <div class="preset-bar">
+                <div class="preset-bar-title">
+                    <span class="preset-bar-label">Saved Looks</span>
+                    <span class="preset-bar-state" id="preset-state">Unsaved look</span>
+                </div>
+                <div class="preset-bar-actions">
+                    <select id="preset-select" aria-label="Saved looks"></select>
+                    <button type="button" class="btn btn-secondary preset-btn" id="preset-save">Save</button>
+                    <button type="button" class="btn btn-secondary preset-btn" id="preset-saveas">Save As&hellip;</button>
+                    <button type="button" class="btn btn-secondary preset-btn" id="preset-delete">Delete</button>
+                </div>
+            </div>
+
             <form id="settings-form">
                 <div class="section-heading">Prediction Rules &amp; Header Display</div>
                 <div class="settings-grid">
@@ -205,11 +221,13 @@
 
                     <div class="setting-group">
                         <label for="layout_mode">Bar Layout Style</label>
-                        <span class="hint">Side-by-side expanding bars, vertical rows, or floating pills.</span>
+                        <span class="hint">Side-by-side expanding bars, vertical rows, floating pills, or a vertical bar chart.</span>
                         <select id="layout_mode">
                             <option value="horizontal" selected>Horizontal Expanding Bars (Classic)</option>
                             <option value="stacked">Stacked Progress Rows</option>
                             <option value="pills">Floating Grid Pills</option>
+                            <option value="columns">Vertical Columns &mdash; level rises up</option>
+                            <option value="vertical-rows">Vertical Rows &mdash; level rises up</option>
                         </select>
                     </div>
 
@@ -636,12 +654,19 @@
             </form>
 
             <div class="url-section">
-                <h3 style="margin-bottom: 0.35rem;">Your OBS Browser Source URL</h3>
-                <p class="hint" style="margin-bottom: 1rem;">Paste this into an OBS <strong>Browser Source</strong> (Width: <strong>1920</strong>, Height: <strong>1080</strong>). Uncheck "Shutdown source when not visible" so active predictions stay connected smoothly.</p>
+                <h3 id="obs-heading" style="margin-bottom: 0.35rem;">Your OBS Browser Source URL</h3>
+                <p class="hint" id="obs-hint" style="margin-bottom: 1rem;">Paste this into an OBS <strong>Browser Source</strong> (Width: <strong>1920</strong>, Height: <strong>1080</strong>). Uncheck "Shutdown source when not visible" so active predictions stay connected smoothly.</p>
                 <div class="url-box">
                     <input type="text" id="obs-url" readonly value="Loading...">
                     <button type="button" class="btn-copy" id="copy-btn">Copy</button>
                 </div>
+                <p class="security-note" id="token-note" hidden>
+                    This URL carries a Twitch token that can read your channel's predictions. Anyone who
+                    has the URL can use it until the token expires &mdash; keep it out of screenshots and
+                    shared scene collections. If it leaks,
+                    <a href="https://www.twitch.tv/settings/connections" target="_blank" rel="noopener">revoke
+                    access</a> and reconnect.
+                </p>
             </div>
 
             <p class="footer-note">

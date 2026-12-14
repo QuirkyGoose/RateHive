@@ -111,6 +111,37 @@
     display: none;
 }
 
+/* ---- 3b. Classic in a vertical layout -----------------------------------
+   Classic encodes the level as the capsule's WIDTH, which only works while the
+   row is horizontal and free to grow. In a vertical layout every capsule has a
+   fixed width, so the level has to move back into the fill: equal columns, and
+   the fill grows upward. Left alone, Classic plus a vertical layout would draw
+   full-bleed bars of identical height that encode nothing at all.
+   Kept here rather than in overlay.css because it is a design override of an
+   engine rule, and presets.css is the only sheet allowed to make those. */
+#rh-root[data-preset="classic"][data-layout="columns"] .rh-bar,
+#rh-root[data-preset="classic"][data-layout="vertical-rows"] .rh-bar {
+    flex-grow: 1;
+}
+
+#rh-root[data-preset="classic"][data-layout="columns"] .rh-bar-fill,
+#rh-root[data-preset="classic"][data-layout="vertical-rows"] .rh-bar-fill {
+    /* Restated in full: Classic runs with the liquid toggle still on, so the
+       engine's vertical-liquid rule has already turned this box into the level
+       (height: ratio * 100%). Scaling that box as well would square the level
+       — 23% would paint at 5%. Classic has no fluid anyway (the liquid layers
+       are display:none below), so the box goes back to full size and the
+       transform alone carries the number. */
+    inset: 0;
+    width: 100%;
+    height: auto;
+    transform-origin: 50% 100%;
+    transform: scaleY(var(--fill-active));
+    /* Follows the capsule, which Classic re-points at --rh-radius. */
+    border-radius: inherit;
+    clip-path: none;
+}
+
 /* ---- 4. The header becomes its own capsule ----------------------------- */
 #rh-root[data-preset="classic"] .rh-header {
     padding: 10px 16px;

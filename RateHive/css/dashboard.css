@@ -847,6 +847,93 @@ html {
     50% { opacity: 0.45; }
 }
 
+/* ---- Saved looks ---------------------------------------------------------
+   A look is a name plus the full form state. Switching one applies every
+   control at once and the OBS URL box follows, so a single dashboard can feed
+   several browser sources (a full look for the prediction segment, a compact
+   one for gameplay) without re-entering forty settings each time. */
+.preset-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.9rem;
+    margin-top: 1.7rem;
+    padding: 0.85rem 1rem;
+    border-radius: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.preset-bar-title {
+    display: flex;
+    flex-direction: column;
+    gap: 0.12rem;
+    min-width: 0;
+}
+
+.preset-bar-label {
+    font-size: 0.88rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 1.4px;
+    color: #dd8fb4;
+}
+
+.preset-bar-state {
+    font-size: 0.82rem;
+    color: #94a3b8;
+}
+
+/* Amber only when the on-screen look has drifted from the saved one - the
+   same colour the dashboard already uses for "attention", not "error". */
+.preset-bar-state.is-dirty {
+    color: #fbbf24;
+}
+
+.preset-bar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+/* Beats the global `select { width: 100% }`. */
+.preset-bar-actions select {
+    width: auto;
+    min-width: 11rem;
+    max-width: 16rem;
+    padding: 0.5rem 0.7rem;
+    font-size: 0.88rem;
+}
+
+.preset-btn {
+    width: auto;
+    padding: 0.5rem 0.95rem;
+    font-size: 0.88rem;
+}
+
+.security-note {
+    margin: 0.85rem 0 0;
+    font-size: 0.82rem;
+    line-height: 1.5;
+    color: #94a3b8;
+    padding-left: 0.75rem;
+    border-left: 2px solid rgba(251, 191, 36, 0.55);
+}
+
+.security-note[hidden] {
+    display: none;
+}
+
+.security-note a {
+    color: #f9a8d4;
+}
+
+.security-note a:hover {
+    color: #fbcfe8;
+}
+
 @media (prefers-reduced-motion: reduce) {
     *,
     *::before,

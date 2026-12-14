@@ -215,6 +215,23 @@
     --fill-active: var(--leader-ratio, 0);
 }
 
+/* Vertical layouts carry the level upward. The growth axis is geometry, but it
+   is written inside this engine's fill rules, so the flip belongs here next to
+   the other layout-driven fill rules rather than in the base sheet.
+   The inner shadows are re-aimed at the top edge too: left as they are, the
+   capsule's specular highlight would still sit on its right flank and the
+   thing would read as lit from the side instead of from above. */
+#rh-root[data-layout="columns"] .rh-bar-fill,
+#rh-root[data-layout="vertical-rows"] .rh-bar-fill {
+    transform-origin: 50% 100%;
+    transform: scaleY(var(--fill-active));
+    border-radius: inherit;
+    box-shadow:
+        inset 0 1px 1px rgba(255, 255, 255, 0.4),
+        inset 0 -1px 1px rgba(0, 0, 0, 0.2),
+        inset 0 8px 12px rgba(255, 255, 255, 0.18);
+}
+
 #rh-root[data-liquid="on"] .rh-bar-fill {
     inset: 0;
     border-radius: 0;
@@ -225,6 +242,30 @@
     transform: none;
     clip-path: inset(0 calc(100% - var(--fill-active, 0) * 100%) 0 0 round 999px);
     transition: clip-path var(--dur-slow) var(--spring-viscous);
+}
+
+/* Liquid, vertical. The level cannot be a right-hand clip here: the free
+   surface sits at the TOP of the fluid, so a top-clip would slice the wave off
+   the instant the level dropped. Instead the fill box itself becomes the level
+   — the wave, the goo and the bubbles are all positioned inside that box, so
+   they follow the surface for free, and the clip is not needed at all. One
+   property changes; the spring and the physics are the same. */
+#rh-root[data-liquid="on"][data-layout="columns"] .rh-bar-fill,
+#rh-root[data-liquid="on"][data-layout="vertical-rows"] .rh-bar-fill {
+    inset: auto 0 0 0;
+    height: calc(var(--fill-active, 0) * 100%);
+    clip-path: none;
+    transition: height var(--dur-slow) var(--spring-viscous);
+}
+
+/* A short fill box has less headroom above the fluid, so the surface strip
+   takes a tighter pad and the body's seat is clamped against the box height.
+   Without the clamp a 5% fill resolves to a negative body height and the
+   fluid vanishes instead of thinning to a sliver. */
+#rh-root[data-liquid="on"][data-layout="columns"],
+#rh-root[data-liquid="on"][data-layout="vertical-rows"] {
+    --rh-wave-pad: 3px;
+    --rh-wave-seat: min(calc(var(--rh-wave-pad) + var(--rh-wave-amp) * 2.167 - 1px), 38%);
 }
 
 #rh-root[data-liquid="on"] .rh-liquid-goo {

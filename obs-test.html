@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RateHive - OBS Test</title>
+    <!-- Test harness for OBS. Same engines, same markup as overlay.html; the
+         only differences are that it forces preview mode with a transparent
+         background, and js/obs-test.js drives a scripted prediction cycle so
+         the whole lifecycle can be watched inside OBS without the dashboard. -->
+    <link rel="stylesheet" href="css/overlay.css">
+    <link rel="stylesheet" href="css/luminous-engine.css">
+    <link rel="stylesheet" href="css/laminar-engine.css">
+    <link rel="stylesheet" href="css/presets.css">
+    <link rel="icon" type="image/svg+xml" href="favicon.svg">
+    <style>
+        /* Debug legend only. Deliberately monospace and muted so it can never
+           be mistaken for part of the overlay, and gone the moment it is not
+           wanted. */
+        #obs-hud {
+            position: fixed;
+            left: 14px;
+            bottom: 12px;
+            z-index: 9999;
+            font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            color: rgba(255, 255, 255, 0.72);
+            background: rgba(8, 9, 17, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 8px;
+            padding: 7px 10px;
+            pointer-events: none;
+            white-space: pre;
+            letter-spacing: 0.01em;
+        }
+
+        #obs-hud b {
+            color: #f472b6;
+            font-weight: 600;
+        }
+
+        body.hud-off #obs-hud {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="confetti-canvas"></canvas>
+    <div id="rh-root"></div>
+    <div id="obs-hud"></div>
+
+    <script>
+        /* Runs before overlay.js, which reads location.search once at startup.
+           A bare obs-test.html should behave like an OBS source, not like the
+           dashboard preview: preview mode on (so the sandbox runs) but the
+           simulated gameplay off (so the scene behind the source shows through).
+           Anything passed explicitly in the URL still wins. */
+        (function () {
+            var url = new URL(window.location.href);
+            if (!url.searchParams.has('preview')) url.searchParams.set('preview', 'true');
+            if (!url.searchParams.has('show_bg')) url.searchParams.set('show_bg', 'false');
+            window.history.replaceState(null, '', url);
+        })();
+    </script>
+
+    <script src="js/confetti.js"></script>
+    <script src="js/laminar-engine.js"></script>
+    <script src="js/audio.js"></script>
+    <script src="js/engine.js"></script>
+    <script src="js/twitch.js"></script>
+    <script src="js/overlay.js"></script>
+    <script src="js/obs-test.js"></script>
+</body>
+</html>

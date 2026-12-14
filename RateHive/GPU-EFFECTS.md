@@ -67,6 +67,19 @@ The layer is built around "render on demand, stop at rest":
   quadruple fragment cost.
 - **Lite post is cheaper**: 4 bloom taps instead of 8 and reduced aberration
   and haze weights (the `uFull` uniform in `POST_FS`).
+- **Post scales with bar height.** Every post offset is multiplied by
+  `uScale` = mean bar height ÷ 50px (clamped 0.22–1): haze displacement,
+  bloom tap radius/weight and grain shrink with the target, and chromatic
+  aberration fades out below full bar height (`smoothstep(0.55, 0.95, uScale)`)
+  because a sub-pixel RGB split on a 22px capsule just tints its 1px surface
+  highlight green. The 22px edge-strip capsules therefore get a proportional
+  grade (scale ≈ 0.46) instead of a 4–10px bloom halo and a rainbow fringe;
+  full-size bars (≥50px) run at scale 1, unchanged.
+- **Post stays inside the silhouette.** On the fluid pass `POST_FS` clips its
+  output to the fluid's own coverage (`uMask = 1`, `smoothstep(0.03, 0.25,
+  cover)`), so bloom, aberration and haze never leak into the transparent
+  gutter around the capsules. The FX canvas (full-viewport crown/confetti)
+  keeps `uScale = 1, uMask = 0`.
 - **No always-on grain over the screen.** Post effects only grade pixels the
   GL layer itself drew; transparent areas stay transparent, so nothing tints
   the gameplay behind a transparent OBS Browser Source.
@@ -160,7 +173,7 @@ are not modified by this layer.
 
 | File | Role |
 | --- | --- |
-| `js/gl-effects.js` | `RateHiveGL`: GPU probe, shaders, meshes, simulation, render loop, fallback, test helpers (`capture`, `probe`, `simulateContextLoss/Restore`). Exposes `window.RateHiveGL` and `window.rateHiveGL`. |
+| `js/gl-effects.js` | `RateHiveGL`: GPU probe, shaders, meshes, simulation, render loop, fallback, test helpers (`capture`, `capturePost`, `probe`, `simulateContextLoss/Restore`). Exposes `window.RateHiveGL` and `window.rateHiveGL`. |
 | `css/gl-effects.css` | The two replacement rules and canvas positioning. |
 | `overlay.html`, `obs-test.html` | Load the stylesheet last and the script before `overlay.js`. |
 | `js/overlay.js` | URL parameters (`gl_effects`, `gl_fluid`, `gl_post`, `gl_confetti`, `gl_objects`, `gl_strength`), constructs `RateHiveGL` and passes it to the engine. |
@@ -180,7 +193,10 @@ and dashboard in headless Chromium:
 - vertical (`columns`) layout: liquid at the base, track at the top;
 - edge strip layout (`layout_mode=edge`, covered by `tests/new-features.cjs`):
   fluid canvas backing store matches the thin strip, shader liquid paints
-  inside each micro capsule while `.rh-bar-fill` stays hidden;
+  inside each micro capsule while `.rh-bar-fill` stays hidden, and the post
+  chain stays inside the capsule silhouettes (`capturePost('fluid')`: zero
+  pixels with alpha where the fluid left alpha 0) at a strip-scale offset
+  factor (< 0.6), while full-size bars keep scale 1;
 - `full`: both canvases, 3D crown pixels at the leader title anchor, SVG flyer
   hidden, win burst on the GPU layer with the 2D canvas left empty, confetti
   dies out and the loop stops with the crown retained, `clearAll()` empties
@@ -194,6 +210,9 @@ and dashboard in headless Chromium:
   lite drop, reset, URL import.
 
 Test-only helpers on the instance: `capture('fluid'|'fx')` reads the offscreen
-target and returns coverage stats; `probe('fluid'|'fx', x, y)` returns RGBA at
+target and returns coverage stats; `capturePost('fluid'|'fx')` re-runs the post
+chain into a scratch target and returns coverage stats, the `uScale` it ran at,
+and how many pixels gained alpha where the pre-post target was transparent
+(`outside`); `probe('fluid'|'fx', x, y)` returns RGBA at
 a canvas-local CSS pixel; `state` returns mode, renderer, software flag,
 features, frame counters, particle count and crown visibility.

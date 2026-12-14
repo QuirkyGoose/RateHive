@@ -77,7 +77,10 @@ heavier effects, all **off by default**:
   bubbles, meniscus) with a per-bar slosh spring kicked by vote deltas.
 - **Shader post effects** — a real FBO post chain over the GL layer: bloom,
   chromatic aberration, heat haze and film grain. It only grades pixels the
-  GL layer drew, so transparent areas over gameplay stay clean.
+  GL layer drew, so transparent areas over gameplay stay clean. Offsets scale
+  with bar height and the result is clipped to the fluid's own silhouette, so
+  the 22px edge-strip capsules get a proportional grade (no bloom halo in the
+  gutter, no rainbow fringe on the liquid edge).
 - **3D confetti** — perspective-tumbling GPU pieces with two-sided lighting,
   replacing the 2D canvas bursts in `full` mode.
 - **3D crown** — a lit crown mesh that springs between leaders, replacing the

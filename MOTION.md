@@ -466,7 +466,12 @@ pieces of DOM paint while its contexts are alive, via `data-gl-*` attributes on
   fill has caught up and the slosh has settled.
 - **Post** (`gl_post`) — after the fluid (or FX) pass renders to an FBO, a post
   shader applies heat haze, chromatic aberration, bloom and film grain before
-  presenting. It only grades GL pixels, so alpha stays 0 over gameplay.
+  presenting. It only grades GL pixels, so alpha stays 0 over gameplay. Every
+  offset is multiplied by `uScale` (mean bar height ÷ 50px, clamped 0.22–1),
+  chromatic aberration fades out below full bar height, and on the fluid pass
+  the output is clipped to the fluid's own coverage (`uMask`) — so the 22px
+  edge-strip capsules grade proportionally and nothing paints into the gutter
+  around them; full-size bars run at scale 1 as before.
 - **3D confetti** (`data-gl-confetti="on"`, `full` only) — `fireConfetti()` in
   `engine.js` routes start/win/whale bursts to GPU particles instead of the 2D
   canvas. Each piece is a quad rotated on three axes in the vertex shader,

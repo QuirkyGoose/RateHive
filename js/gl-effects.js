@@ -329,6 +329,10 @@ void main() {
     // Post chain: heat haze -> chromatic aberration -> bloom -> grain.
     // Samples premultiplied RGBA, outputs premultiplied RGBA. uStrength = 0
     // makes it an exact passthrough (the "post off" path reuses it).
+    // uScale shrinks every offset with the target (1 = full-size 50px bars,
+    // ~0.45 = the 22px edge-strip capsules) so the same chain does not turn
+    // into a rainbow fringe + bloom halo on tiny bars. uMask = 1 clips the
+    // result to the source silhouette so nothing paints outside the capsules.
     const POST_FS = `
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
@@ -340,6 +344,8 @@ uniform vec2 uRes;
 uniform float uTime;
 uniform float uStrength;
 uniform float uFull;
+uniform float uScale;
+uniform float uMask;
 varying vec2 vUv;
 
 float hash21(vec2 p) {
@@ -352,12 +358,17 @@ void main() {
     vec2 uv = vUv;
     vec2 centered = uv - 0.5;
     float dist = length(centered * vec2(uRes.x / uRes.y, 1.0)) * 1.2;
+    float s2 = uScale * uScale;
 
     float haze = sin(uv.y * 46.0 + uTime * 2.3) * sin(uv.x * 31.0 - uTime * 1.7);
     float haze2 = cos(uv.x * 38.0 + uTime * 1.9);
-    vec2 huv = uv + vec2(haze * 0.0009, haze2 * 0.0007) * uStrength * (0.4 + 0.6 * uFull);
+    vec2 huv = uv + vec2(haze * 0.0009, haze2 * 0.0007) * uStrength * (0.4 + 0.6 * uFull) * uScale;
 
-    float ca = (0.0012 + 0.0022 * dist) * uStrength * (0.25 + 0.75 * uFull);
+    // RGB split needs a few pixels of room to read as refraction; on 22px
+    // capsules even a sub-pixel split tints the 1px surface highlight green,
+    // so it fades out below full bar height.
+    float caFade = smoothstep(0.55, 0.95, uScale);
+    float ca = (0.0012 + 0.0022 * dist) * uStrength * (0.25 + 0.75 * uFull) * caFade;
     vec2 dir = normalize(centered + vec2(1e-5));
     vec4 c0 = texture2D(uTex, huv);
     vec4 cR = texture2D(uTex, huv + dir * ca);
@@ -371,7 +382,7 @@ void main() {
         if (i >= 4 && uFull < 0.5) w = 0.0;
         if (w > 0.5) {
             float a = float(i) * 0.785398 + 0.4;
-            float r = (4.0 + 2.0 * float(i - (i / 2) * 2)) * (1.0 + uStrength * 0.5);
+            float r = (4.0 + 2.0 * float(i - (i / 2) * 2)) * (1.0 + uStrength * 0.5) * uScale;
             vec2 off = vec2(cos(a), sin(a)) * vec2(1.0 / uRes.x, 1.0 / uRes.y) * r;
             vec4 s = texture2D(uTex, huv + off);
             bloom += vec4(max(s.rgb - 0.16, 0.0), s.a * 0.35);
@@ -379,10 +390,17 @@ void main() {
         }
     }
     bloom /= max(taps, 1.0);
-    vec4 col = base + bloom * (0.55 * uStrength);
+    vec4 col = base + bloom * (0.55 * uStrength) * mix(0.35, 1.0, uScale);
 
-    float grain = (hash21(gl_FragCoord.xy + fract(uTime) * 61.0) - 0.5) * 0.10 * uStrength;
+    float grain = (hash21(gl_FragCoord.xy + fract(uTime) * 61.0) - 0.5) * 0.10 * uStrength * s2;
     col.rgb += vec3(grain) * col.a;
+
+    // Clip to the fluid's own coverage: bloom / CA / haze must never leak into
+    // the transparent gutter around the capsules (that was the halo "frame").
+    if (uMask > 0.5) {
+        float cover = texture2D(uTex, uv).a;
+        col *= smoothstep(0.03, 0.25, cover);
+    }
     gl_FragColor = clamp(col, 0.0, 1.0);
 }`;
 
@@ -1307,6 +1325,14 @@ void main() {
             gl.uniform4fv(f.prog.u('uState[0]'), f.states);
             gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
+            // Post offsets are tuned for full-size 50px bars; scale them with
+            // the actual bar height so the 22px edge-strip capsules get a
+            // proportional (not oversized) haze/CA/bloom/grain.
+            let sumH = 0;
+            for (let i = 0; i < count; i += 1) sumH += bars[i].h;
+            const meanH = count ? sumH / count : 0;
+            f.postScale = clamp(meanH / 50, 0.22, 1);
+
             gl.bindFramebuffer(gl.FRAMEBUFFER, null);
             gl.viewport(0, 0, f.w, f.h);
             gl.clear(gl.COLOR_BUFFER_BIT);
@@ -1572,9 +1598,16 @@ void main() {
             } catch (error) { /* context lost */ }
         }
 
-        _drawPost(owner, strength) {
+        _drawPost(owner, strength, target) {
             const gl = owner.gl;
             const p = owner.postProg;
+            gl.bindFramebuffer(gl.FRAMEBUFFER, target || null);
+            if (target) {
+                gl.viewport(0, 0, owner.w, owner.h);
+                gl.disable(gl.BLEND);
+                gl.clearColor(0, 0, 0, 0);
+                gl.clear(gl.COLOR_BUFFER_BIT);
+            }
             gl.useProgram(p.program);
             resetAttribs(gl);
             gl.activeTexture(gl.TEXTURE0);
@@ -1584,6 +1617,8 @@ void main() {
             gl.uniform1f(p.u('uTime'), owner.time || 0);
             gl.uniform1f(p.u('uStrength'), strength);
             gl.uniform1f(p.u('uFull'), this.mode === 'full' ? 1 : 0);
+            gl.uniform1f(p.u('uScale'), owner.postScale || 1);
+            gl.uniform1f(p.u('uMask'), owner === this.fluid ? 1 : 0);
             bindQuad(gl, p, owner.quadBuf);
             gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
         }
@@ -1636,6 +1671,77 @@ void main() {
                 maxAlpha,
                 bbox: nonZero ? [x0, y0, x1, y1] : null,
                 mean: nonZero ? [Math.round(sr / nonZero), Math.round(sg / nonZero), Math.round(sb / nonZero)] : [0, 0, 0]
+            };
+        }
+
+        // Read back the post-processed image: re-runs the post chain into a
+        // scratch target and diffs it against the pre-post FBO. Lets the test
+        // suite prove the chain stays inside the fluid silhouette (no halo in
+        // the transparent gutter) and reports the scale it ran at.
+        capturePost(kind) {
+            const owner = kind === 'fx' ? this.fx : this.fluid;
+            if (!owner || !owner.fbo || !owner.w || !owner.h) return null;
+            const gl = owner.gl;
+            const w = owner.w;
+            const h = owner.h;
+            if (!owner.postView) owner.postView = {};
+            if (owner.postView.w !== w || owner.postView.h !== h || !owner.postView.fbo) {
+                ensureTarget(gl, owner.postView, w, h);
+            }
+            this._drawPost(owner, this.features.post ? this.strength : 0, owner.postView.fbo);
+            const pre = new Uint8Array(w * h * 4);
+            const post = new Uint8Array(w * h * 4);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, owner.fbo);
+            gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pre);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, owner.postView.fbo);
+            gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, post);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+            let nonZero = 0;
+            let maxAlpha = 0;
+            let outside = 0;
+            let maxOutsideAlpha = 0;
+            let bleed = 0;
+            let diffSum = 0;
+            let diffN = 0;
+            let maxDiff = 0;
+            for (let i = 0, n = w * h; i < n; i += 1) {
+                const o = i * 4;
+                const aPre = pre[o + 3];
+                const aPost = post[o + 3];
+                if (aPost > 8) {
+                    nonZero += 1;
+                    if (aPost > maxAlpha) maxAlpha = aPost;
+                }
+                // Pixels the fluid shader left fully transparent (the gutter
+                // around the capsules) must stay transparent after post.
+                if (aPre <= 8 && aPost > 8) {
+                    outside += 1;
+                    if (aPost > maxOutsideAlpha) maxOutsideAlpha = aPost;
+                }
+                if (aPost > aPre + 24) bleed += 1;
+                if (aPre > 48) {
+                    const d = Math.max(
+                        Math.abs(post[o] - pre[o]),
+                        Math.abs(post[o + 1] - pre[o + 1]),
+                        Math.abs(post[o + 2] - pre[o + 2])
+                    );
+                    diffSum += d;
+                    diffN += 1;
+                    if (d > maxDiff) maxDiff = d;
+                }
+            }
+            return {
+                w,
+                h,
+                dpr: owner.dpr,
+                scale: owner.postScale || 1,
+                nonZero,
+                maxAlpha,
+                outside,
+                maxOutsideAlpha,
+                bleed,
+                meanDiff: diffN ? Math.round((diffSum / diffN) * 10) / 10 : 0,
+                maxDiff
             };
         }
 

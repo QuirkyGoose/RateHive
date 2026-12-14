@@ -87,16 +87,20 @@ heavier effects, all **off by default**:
   replacing the 2D canvas bursts in `full` mode.
 - **3D crown** — a lit crown mesh that springs between leaders, replacing the
   SVG flyer in `full` mode. It only spins for a real move (a new leader or a
-  larger relocation); a plain vote's 1–2px title nudge is a silent glide, so
-  the full-viewport FX canvas is not redrawn for seconds after every vote.
+  larger relocation); a plain vote's 1–2px title nudge is a silent glide, and
+  the spin decays out in about a second, so the full-viewport FX canvas is not
+  redrawn for seconds after every vote.
 
-While the GPU fluid owns the bars, the CSS slosh oscillator stands down
-entirely (its fill is hidden and the shader runs its own slosh), and the CSS
-slosh itself writes inline transforms on the fluid's leaf layers instead of
-custom properties on the row — so the overlay no longer restyles its whole
-subtree on every frame the surface moves. On the dashboard preview this cut
-main-thread style recalc by roughly 3–5× and the GL loop's per-frame cost to
-~0.15 ms.
+The GPU loop also settles a vote in roughly 0.4s of animation (about 31 fluid
+frames) and steps at most ~80 fps on 120/144Hz displays, skipping vsyncs when
+nothing asked for a redraw; an empty FX canvas leaves the compositor until
+something is drawn. While the GPU fluid owns the bars, the CSS slosh oscillator
+stands down entirely — including mid-oscillation if the GPU fluid switches on —
+and the CSS slosh itself writes inline transforms on the fluid's leaf layers
+instead of custom properties on the row, so the overlay no longer restyles its
+whole subtree on every frame the surface moves. On the dashboard preview this
+cut main-thread style recalc by roughly 3–5×, the GL loop's per-frame cost to
+~0.15 ms, and iframe rAF callbacks in a quiet 2s window from 485 to 162.
 
 The dashboard's **GPU Effects (WebGL)** section picks the mode
 (`off` / `auto` / `lite` / `full`), trims each effect, sets the effect

@@ -199,6 +199,15 @@
                 records.splice(i, 1);
                 continue;
             }
+            // GPU fluid took over (or liquid was switched off) while the
+            // spring was still settling: stand down at once. The CSS surface
+            // is hidden under data-gl-fluid="on", so every further write is an
+            // invisible style invalidation at display refresh rate.
+            if (!liquidEnabled(rec.el)) {
+                writeSurface(rec, 0, 0);
+                records.splice(i, 1);
+                continue;
+            }
             const accel = -k * rec.x - c * rec.v;
             rec.v = clamp(rec.v + accel * dt, -PHYSICS.maxV, PHYSICS.maxV);
             rec.x += rec.v * dt;

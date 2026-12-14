@@ -291,7 +291,9 @@ leaf layer restyles only that layer (four elements per bar) and produces the
 same computed value the custom property resolved to. While the GPU fluid is
 driving the bars (`data-gl-fluid="on"`) the oscillator stands down entirely:
 the CSS fill is `display:none` and the shader runs its own slosh, so
-`impulse()` returns `false` and no loop starts.
+`impulse()` returns `false` and no loop starts. If the GPU fluid switches on
+while a spring is still settling, `frame()` parks the record and drops it on
+its next frame rather than finishing the oscillation on a hidden subtree.
 
 **Why the surge and the flatness live on different elements.** They compose
 badly on one node: a `scaleY` keyed to `--wave-scale` with
@@ -483,7 +485,11 @@ pieces of DOM paint while its contexts are alive, via `data-gl-*` attributes on
   are full fill; `columns` / `vertical-rows` fill bottom-up). Each bar runs a
   slosh spring kicked by fill deltas, and the GL fill eases toward its target
   with the same viscous feel as the CSS transition. The loop stops when the
-  fill has caught up and the slosh has settled.
+  fill has caught up and the slosh has settled: the spring is zeroed below
+  0.0016 (velocity 0.02), the fill snaps to target below 0.0012, and `_tick`
+  skips vsyncs closer than 12ms apart unless a kick/resize asked for a redraw
+  (so 120/144Hz displays step at 60/72Hz). One vote settles in ~0.4s
+  (~31 rendered frames) instead of ~1s at display rate.
 - **Post** (`gl_post`) — after the fluid (or FX) pass renders to an FBO, a post
   shader applies heat haze, chromatic aberration, bloom and film grain before
   presenting. It only grades GL pixels, so alpha stays 0 over gameplay. Every
@@ -507,8 +513,13 @@ pieces of DOM paint while its contexts are alive, via `data-gl-*` attributes on
   dies or leaves the viewport.
 - **3D crown** (`data-gl-objects="on"`, `full` only) — `.rh-crown-fly` is hidden
   and `flyCrown()` hands the target bar to `crownTo()`. The module re-measures
-  the title rect every frame (so the crown follows the stage entry and reflows),
-  springs toward it, spins fast while moving and settles to a static 3/4 view.
+  the title rect on layout frames and every fourth in-flight frame (so the
+  crown follows the stage entry and reflows without a forced layout per frame),
+  springs toward it, spins fast only when the leader really moves and settles
+  to a static 3/4 view — the spin decays at 4.2/s and cuts at 0.06 rad/s
+  (~1.05s). `crownTo()` marks the FX canvas dirty only when the anchor moved
+  more than 0.05px or changed colour, and an empty FX canvas gets `is-idle`
+  (`visibility: hidden`) so the full-viewport layer leaves the compositor.
   `hideCrown()` fades it out.
 
 Motion rules preserved: everything renders on demand and stops at rest (zero

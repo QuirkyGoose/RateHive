@@ -45,6 +45,10 @@
     const FX_MAX_PARTICLES = 320;
     const FX_STRIDE = 15;               // center3 + corner2 + dims3 + rot3 + color4
     const COUNTS = { subtle: 55, balanced: 130, party: 230 };
+    // Minimum wall-clock gap between two GPU animation frames when nothing
+    // explicitly asked for a redraw (see _tick). 12ms caps the loop at ~80Hz,
+    // so 120/144Hz panels step every second vsync instead of every one.
+    const MIN_FRAME_MS = 12;
     const SOFTWARE_RE = /swiftshader|llvmpipe|softpipe|software|basic render|microsoft basic|mesa offscreen/i;
     const MODES = ['off', 'auto', 'lite', 'full'];
 
@@ -606,6 +610,7 @@ void main() {
             this._running = false;
             this._raf = 0;
             this._last = 0;
+            this._lastDraw = 0;
             this._tickCount = 0;
             this._fluidDirty = false;
             this._fxDirty = false;
@@ -959,6 +964,7 @@ void main() {
                     time: 0,
                     frames: 0,
                     hasContent: false,
+                    idle: false,
                     particles: [],
                     crown: {
                         visible: false,
@@ -1054,6 +1060,7 @@ void main() {
                 c.alpha = 0;
                 this._clearFxCanvas(this.fx);
                 this.fx.hasContent = false;
+                this._fxIdle(this.fx, true);
             }
             this._fluidDirty = false;
             this._fxDirty = false;
@@ -1156,12 +1163,24 @@ void main() {
             }
             c.tx = nx;
             c.ty = ny;
-            if (anchor.color) c.color = parseColor(anchor.color);
+            let colorChanged = false;
+            if (anchor.color) {
+                const next = parseColor(anchor.color);
+                if (!c.color || next[0] !== c.color[0] || next[1] !== c.color[1] || next[2] !== c.color[2]) {
+                    colorChanged = true;
+                }
+                c.color = next;
+            }
             c.visible = true;
             c.hiding = false;
             if (relocated || drift > 0.5) c.flying = true;
-            this._fxDirty = true;
-            this._ensureLoop();
+            // Only ask for a redraw when the crown actually changed. The
+            // engine calls crownTo on every refresh for the leader, and a
+            // refresh that leaves the title where it was is not a new frame.
+            if (relocated || drift > 0.05 || colorChanged) {
+                this._fxDirty = true;
+                this._ensureLoop();
+            }
         }
 
         // Target anchor in canvas pixels. When the engine hands over the bar
@@ -1201,6 +1220,17 @@ void main() {
 
         _tick(now) {
             if (!this._running) return;
+            // High-refresh displays: stepping the shaders at 144Hz for a slosh
+            // that reads identically at 60 just doubles the WebGL submits and
+            // the compositor work on the overlay's canvases. Unless a kick or
+            // resize explicitly asked for a redraw, wait for the next vsync so
+            // the loop runs at <= ~80Hz (60 on 120Hz panels, 72 on 144Hz).
+            if (!this._fluidDirty && !this._fxDirty && !this._measureDirty
+                && now - this._lastDraw < MIN_FRAME_MS) {
+                this._raf = requestAnimationFrame(t => this._tick(t));
+                return;
+            }
+            this._lastDraw = now;
             const dtMs = clamp(now - this._last, 1, 80);
             this._last = now;
             const dt = dtMs / 1000;
@@ -1351,7 +1381,7 @@ void main() {
                 sim.fill += (sim.target - sim.fill) * ease;
                 sim.vel += (-sim.slosh * 60 - sim.vel * 6.5) * dt;
                 sim.slosh += sim.vel * dt;
-                if (Math.abs(sim.slosh) < 0.0008 && Math.abs(sim.vel) < 0.01) {
+                if (Math.abs(sim.slosh) < 0.0016 && Math.abs(sim.vel) < 0.02) {
                     sim.slosh = 0;
                     sim.vel = 0;
                 }
@@ -1503,8 +1533,12 @@ void main() {
                 c.sv = 0;
             }
             c.spin += c.spinVel * dt;
-            c.spinVel *= Math.exp(-dt * 2.6);
-            if (Math.abs(c.spinVel) > 0.02) {
+            // Decay the reign spin faster and cut it once it is below ~3 deg/s:
+            // the old 0.02 rad/s floor kept the full-viewport FX canvas
+            // redrawing for ~2s after every lead change for a rotation nobody
+            // can see.
+            c.spinVel *= Math.exp(-dt * 4.2);
+            if (Math.abs(c.spinVel) > 0.06) {
                 moving = true;
             } else {
                 c.spinVel = 0;
@@ -1555,7 +1589,19 @@ void main() {
             this._fxDirty = false;
             fx.frames += 1;
             fx.hasContent = c.visible || particlesAlive;
+            this._fxIdle(fx, !fx.hasContent);
             return crownMoving || particlesAlive;
+        }
+
+        // The FX canvas is a fixed full-viewport transparent layer above the
+        // overlay. Between celebrations it has nothing to show, so take it out
+        // of the compositor's layer tree (visibility:hidden) until something
+        // is drawn again: an empty full-screen WebGL layer still gets
+        // re-composited every time anything underneath it changes.
+        _fxIdle(fx, idle) {
+            if (!fx || fx.idle === idle) return;
+            fx.idle = idle;
+            fx.canvas.classList.toggle('is-idle', idle);
         }
 
         // Bounding box (canvas backing pixels, top-left origin) of everything
@@ -1617,6 +1663,7 @@ void main() {
                 fx.lastBox = null;
                 return;
             }
+            this._fxIdle(fx, false);
             // Scissor both the content pass and the post pass to that box. The
             // FX canvas is full-viewport, and grading all 2-3M pixels every
             // frame for an 80px crown was what dragged the frame rate down:

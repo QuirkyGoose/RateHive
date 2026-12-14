@@ -101,9 +101,24 @@ The layer is built around "render on demand, stop at rest":
   (`spinVel ≥ 5`), which matches the SVG flyer's snap-or-glide behaviour.
 - **No CSS slosh under the GPU fluid.** With `data-gl-fluid="on"` the CSS fill
   is `display:none`, so `laminar-engine.js` stands down: `impulse()` returns
-  `false` and the slosh spring starts no rAF loop. (Without this the oscillator
-  kept writing style into a hidden subtree every frame — the preview's demo
-  votes arrive every 4.2s, so it never rested.)
+  `false` and the slosh spring starts no rAF loop. If the GPU fluid switches on
+  while a spring is still settling, `frame()` parks and drops those records on
+  its very next frame instead of finishing the oscillation on a hidden subtree.
+  (Without this the oscillator kept writing style into a hidden subtree every
+  frame — the preview's demo votes arrive every 4.2s, so it never rested.)
+- **Short tails, capped step rate.** A vote does not keep the GPU busy for a
+  second at display refresh rate. The slosh spring is zeroed below 0.0016
+  (velocity 0.02), the fill snaps to its target below 0.0012, and the reign
+  spin decays at 4.2/s and cuts at 0.06 rad/s — about 1.05s of spin instead of
+  ~2.1s. `_tick` also skips vsyncs when nothing explicitly asked for a redraw
+  (`MIN_FRAME_MS = 12`), so 120/144Hz displays step the loop at 60/72Hz instead
+  of 120/144Hz. `crownTo()` only marks the FX canvas dirty when the anchor
+  really moved (> 0.05px) or changed colour, and an empty FX canvas carries
+  `is-idle` (`visibility: hidden`) so the full-viewport layer leaves the
+  compositor until something is drawn again. Measured in the preview (`full`,
+  2s quiet window): iframe rAF callbacks 485 → **162**, the laminar spring's
+  `frame` callbacks 287 → **0**, and one vote now renders ~31 fluid frames
+  (~0.43s) instead of 60+.
 - **Scissored FX pass.** The FX canvas is full-viewport, but the content pass
   and its post chain are scissored (`gl.SCISSOR_TEST`) to the padded bounding
   box of the crown/confetti, unioned with the previous frame's box so pixels

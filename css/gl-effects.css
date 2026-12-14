@@ -41,6 +41,12 @@
     z-index: 950;
 }
 
+/* Nothing drawn (no crown, no confetti): pull the full-viewport layer out of
+   the compositor until js/gl-effects.js draws again. */
+.rh-gl-fx-canvas.is-idle {
+    visibility: hidden;
+}
+
 /* Rows sit above the fluid canvas. Without this the canvas (positioned,
    z-index 0) would paint over the static rows and hide their text. */
 #rh-root[data-gl-fluid="on"] .rh-bars {

@@ -107,8 +107,11 @@ The dashboard's **GPU Effects (WebGL)** section picks the mode
 strength, and shows a live readout of the mode and renderer the preview frame
 actually reports. `auto` probes the renderer and stays on the CSS path under
 SwiftShader/llvmpipe; `lite` (fluid + post) and `full` (all four) are explicit
-overrides. The layer renders only while something is moving — idle cost is
-zero rAF callbacks — and falls back to the CSS path by itself on missing WebGL,
+overrides. Votes animate at full rate and the settled fluid keeps a low-rate
+(~30fps) ambient shimmer — waves, caustics and bubbles keep drifting, as on the
+CSS path — instead of freezing on its last frame; with the GPU layer off (or no
+bars on screen) idle cost is zero rAF callbacks. It falls back to the CSS path
+by itself on missing WebGL,
 shader failure or context loss. Full details: [`GPU-EFFECTS.md`](GPU-EFFECTS.md).
 
 ## Quick start

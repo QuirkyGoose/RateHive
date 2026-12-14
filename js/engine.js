@@ -1210,6 +1210,10 @@
                 moved.push(el);
             });
             if (!moved.length) return;
+            // The fluid layer samples row geometry once per kick; the FLIP
+            // below keeps the rows moving for another 720ms. Follow the
+            // glide so the liquid (and the crown anchor) stays under its row.
+            if (this.gl && typeof this.gl.followLayout === 'function') this.gl.followLayout(780);
             void this.bars.offsetWidth;
             requestAnimationFrame(() => {
                 moved.forEach(el => {

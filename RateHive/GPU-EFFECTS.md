@@ -15,6 +15,11 @@ can be switched off at any moment without touching the CSS engines. It is
 Everything else — layout, typography, glass, borders, timers, popups, stamps,
 results — stays on the CSS/SVG path in every mode.
 
+The fluid pass carries the full Twitch prediction range (2–10 outcomes): the
+shader's per-bar uniform arrays are sized for ten, so every row gets its own
+track and liquid. Predictions with 9–10 options are not truncated just because
+the GPU layer is on.
+
 ## Dials
 
 All dials live in the dashboard's **GPU Effects (WebGL)** section and in the
@@ -52,14 +57,28 @@ flattens the surface.
 
 ## Performance model
 
-The layer is built around "render on demand, stop at rest":
+The layer is built around "render on demand, ambient shimmer at rest":
 
-- **One rAF loop**, owned by `RateHiveGL`, and only while something is moving.
-  The fluid loop runs until every bar's fill has caught its target and every
-  slosh spring has settled; the FX loop runs until the crown is at rest and the
-  last confetti piece has died or left the screen. At idle there are **zero**
-  rAF callbacks — not a low-frame-rate loop. The canvases keep their last
-  presented frame.
+- **One rAF loop**, owned by `RateHiveGL`. While a vote lands the fluid loop
+  runs at full rate until every bar's fill has caught its target and every
+  slosh spring has settled, and the FX loop runs until the crown is at rest
+  and the last confetti piece has died or left the screen. After that the
+  fluid does **not** freeze: the shader's ambient waves, caustics and bubbles
+  (the same rest drift the CSS liquid gets from its wave/bubble/caustic
+  animations) keep running as a low-rate **idle shimmer at ~30fps**
+  (`AMBIENT_FRAME_MS = 33`), while the FX pass stays fully idle. With the GPU
+  layer off, or with no bars on screen, the tab hidden, or reduced motion,
+  there are **zero** rAF callbacks. `state.ambient` reports the shimmer-only
+  state.
+- **Idle shimmer, not a freeze.** With the GPU fluid on, a settled prediction
+  used to sit on its last slosh frame as a still image until the next vote,
+  while the CSS path kept drifting. `_stepFluid` now keeps presenting the
+  fluid while `_ambientOk()` holds (bars exist, document visible, no reduced
+  motion): moving frames stay at full rate, ambient-only frames are throttled
+  to ~30fps, and the FX canvas is not redrawn. Measured at rest in the
+  preview: ~29 fluid frames/s, 0 FX frames/s. `clear()` drops the cached bar
+  list so an exited prediction's shimmer stops instead of drawing stale
+  geometry.
 - **Two contexts, not more.** The fluid context draws only the bars; the FX
   context draws only the crown, confetti and their post pass. Neither is
   created until a mode needs it.
@@ -92,6 +111,13 @@ The layer is built around "render on demand, stop at rest":
   Measured in headless Chrome: fluid tick 1.4–1.6 ms → **0.07 ms/frame**;
   `_collectBars` once per update instead of once per frame; `_crownAnchor`
   0.92 ms → ~0.25 ms/call and 284 → 47 calls per 6s in the preview.
+- **Ranked layouts follow the FLIP.** Leaderboard and spotlight reorders glide
+  rows to their new slots with a ~720ms CSS transition. A single `kick()` would
+  sample the rows before that glide starts and leave the liquid (and the crown
+  anchor) parked at the old coordinates. `syncRankOrder()` opens
+  `followLayout(780)` whenever rows actually move: for that window every frame
+  is treated as a layout frame, so bar rects are re-read and the fluid is
+  re-presented until the DOM transition has landed.
 - **The crown spins only for a real move.** The engine calls `crownTo()` on
   every refresh for the leader, and a plain vote nudges the title by a pixel or
   two (the points text grows). Re-spinning on every nudge kept the
@@ -235,8 +261,9 @@ and dashboard in headless Chromium:
 - default off: no canvases, no frames, CSS fill still painted;
 - `lite`: fluid + post datasets, canvas placement ahead of `.rh-bars`, backing
   store matches the CSS box, fluid pixels inside bars, liquid vs dark track
-  across the fill edge, alpha 0 outside bars, stop-at-rest (frame count frozen
-  while idle), per-effect toggles through `updateConfig`;
+  across the fill edge, alpha 0 outside bars, settles to the low-rate ambient
+  shimmer at rest (frames advance ~30/s with `state.ambient === true`),
+  per-effect toggles through `updateConfig`;
 - vertical (`columns`) layout: liquid at the base, track at the top;
 - edge strip layout (`layout_mode=edge`, covered by `tests/new-features.cjs`):
   fluid canvas backing store matches the thin strip, shader liquid paints
@@ -252,11 +279,16 @@ and dashboard in headless Chromium:
   fluid on; the CSS slosh oscillator refuses impulses while the GPU fluid owns
   the bars (`RateHiveLaminar.impulse()` → `false`, no `--slosh` inline style);
   the 3D crown glides without re-spinning on a same-leader call and spins on a
-  new leader element;
+  new leader element; the crown spin settles within ~1.1s (≤ 80 frames at
+  1/60s) and zeroes `spinVel`; the fluid slosh settles within ~0.7s and parks
+  exactly at target; the fluid keeps an ambient shimmer (~30fps, 0 FX frames)
+  at rest; an empty FX canvas gets `is-idle`/`visibility:hidden` and returns
+  when drawn; the CSS spring parks and stops writing when `data-gl-fluid`
+  flips to `on` mid-oscillation;
 - `full`: both canvases, 3D crown pixels at the leader title anchor, SVG flyer
   hidden, win burst on the GPU layer with the 2D canvas left empty, confetti
-  dies out and the loop stops with the crown retained, `clearAll()` empties
-  both canvases;
+  dies out and the FX pass stops with the crown retained (fluid remains in its
+  ambient shimmer), `clearAll()` empties both canvases;
 - `auto` against the detected renderer (hardware → `full`, software →
   `fallback`);
 - reduced motion → `reduced`, CSS path;

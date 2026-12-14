@@ -484,12 +484,17 @@ pieces of DOM paint while its contexts are alive, via `data-gl-*` attributes on
   `--fill-ratio` / `--leader-ratio` variables the CSS path uses (tug segments
   are full fill; `columns` / `vertical-rows` fill bottom-up). Each bar runs a
   slosh spring kicked by fill deltas, and the GL fill eases toward its target
-  with the same viscous feel as the CSS transition. The loop stops when the
-  fill has caught up and the slosh has settled: the spring is zeroed below
+  with the same viscous feel as the CSS transition. The slosh loop stops when
+  the fill has caught up and the slosh has settled: the spring is zeroed below
   0.0016 (velocity 0.02), the fill snaps to target below 0.0012, and `_tick`
   skips vsyncs closer than 12ms apart unless a kick/resize asked for a redraw
   (so 120/144Hz displays step at 60/72Hz). One vote settles in ~0.4s
-  (~31 rendered frames) instead of ~1s at display rate.
+  (~31 rendered frames) instead of ~1s at display rate. After settling the
+  fluid does not freeze: its ambient wave, caustic and bubble drift (driven by
+  `uTime`, the GPU counterpart of the CSS rest animations) keeps running as an
+  idle shimmer at ~30fps (`AMBIENT_FRAME_MS = 33`, `state.ambient === true`),
+  with the FX canvas left idle; no bars / hidden tab / reduced motion drops
+  back to zero rAF.
 - **Post** (`gl_post`) — after the fluid (or FX) pass renders to an FBO, a post
   shader applies heat haze, chromatic aberration, bloom and film grain before
   presenting. It only grades GL pixels, so alpha stays 0 over gameplay. Every
@@ -522,8 +527,9 @@ pieces of DOM paint while its contexts are alive, via `data-gl-*` attributes on
   (`visibility: hidden`) so the full-viewport layer leaves the compositor.
   `hideCrown()` fades it out.
 
-Motion rules preserved: everything renders on demand and stops at rest (zero
-rAF callbacks while idle); `prefers-reduced-motion: reduce` resolves any
+Motion rules preserved: everything renders on demand; the GPU fluid settles
+into a ~30fps ambient shimmer at rest (zero rAF callbacks while idle with the
+GPU layer off, or with no bars on screen); `prefers-reduced-motion: reduce` resolves any
 non-off request to `reduced` and keeps the CSS path; `auto` stays on the CSS
 path under software rasterisers; context loss flips the datasets off, which
 restores the CSS fill and the SVG crown immediately. Details and the full dial

@@ -40,7 +40,10 @@
 (function (global) {
     'use strict';
 
-    const MAX_BARS = 8;
+    // Twitch predictions carry 2-10 outcomes. The fluid shader draws one
+    // track/liquid pair per outcome, so the cap has to cover all ten or the
+    // last rows lose their GPU fill while CSS hides the DOM fill.
+    const MAX_BARS = 10;
     const MAX_ATTRIBS = 8;
     const FX_MAX_PARTICLES = 320;
     const FX_STRIDE = 15;               // center3 + corner2 + dims3 + rot3 + color4
@@ -49,6 +52,10 @@
     // explicitly asked for a redraw (see _tick). 12ms caps the loop at ~80Hz,
     // so 120/144Hz panels step every second vsync instead of every one.
     const MIN_FRAME_MS = 12;
+    // Idle shimmer cadence: once the slosh has settled the fluid keeps its
+    // ambient wave / caustic / bubble drift alive (as the CSS liquid does at
+    // rest) at ~30fps instead of stopping dead on the last slosh frame.
+    const AMBIENT_FRAME_MS = 33;
     const SOFTWARE_RE = /swiftshader|llvmpipe|softpipe|software|basic render|microsoft basic|mesa offscreen/i;
     const MODES = ['off', 'auto', 'lite', 'full'];
 
@@ -241,9 +248,9 @@ uniform vec2 uRes;
 uniform float uTime;
 uniform float uCount;
 uniform float uStrength;
-uniform vec4 uRect[8];   // x, y, w, h
-uniform vec3 uColor[8];  // base colour
-uniform vec4 uState[8];  // fill 0..1, slosh -1..1, seed, vertical flag
+uniform vec4 uRect[10];   // x, y, w, h
+uniform vec3 uColor[10];  // base colour
+uniform vec4 uState[10];  // fill 0..1, slosh -1..1, seed, vertical flag
 
 float sdRoundBox(vec2 p, vec2 b, float r) {
     vec2 q = abs(p) - b + vec2(r);
@@ -253,7 +260,7 @@ float sdRoundBox(vec2 p, vec2 b, float r) {
 void main() {
     vec2 px = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
     vec4 acc = vec4(0.0);
-    for (int i = 0; i < 8; i++) {
+    for (int i = 0; i < 10; i++) {
         if (float(i) < uCount) {
             vec4 rect = uRect[i];
             if (rect.z >= 2.0 && rect.w >= 2.0) {
@@ -611,10 +618,16 @@ void main() {
             this._raf = 0;
             this._last = 0;
             this._lastDraw = 0;
+            this._fluidAmbient = false;
+            this._ambientOnly = false;
+            this._reducedMotion = null;
             this._tickCount = 0;
             this._fluidDirty = false;
             this._fxDirty = false;
             this._measureDirty = true;
+            // End timestamp of the ranked-layout follow window (see
+            // followLayout). 0 = not following.
+            this._followUntil = 0;
             this._error = '';
 
             this._onVisibility = () => {
@@ -652,6 +665,9 @@ void main() {
                 software: info ? info.software : false,
                 features: Object.assign({}, this.features),
                 running: this._running,
+                // True while only the low-rate idle fluid shimmer is running
+                // (slosh settled, no FX motion): the loop is alive at ~30fps.
+                ambient: this._ambientOnly,
                 frames: this.frames,
                 fluidFrames: this.fluid ? this.fluid.frames : 0,
                 fxFrames: this.fx ? this.fx.frames : 0,
@@ -1038,6 +1054,20 @@ void main() {
             this._ensureLoop();
         }
 
+        // Ranked layouts glide rows to their new positions with a FLIP
+        // transition (~720ms). kick() captures geometry once, before the
+        // glide starts, so the fluid would otherwise stay parked under the
+        // rows' old positions. Keep re-measuring and re-rendering for the
+        // duration of the transition so the liquid travels with its row.
+        followLayout(durationMs) {
+            if (!this.isActive) return;
+            const span = clamp(Number(durationMs) || 0, 0, 5000);
+            if (span <= 0) return;
+            const until = performance.now() + span;
+            if (until > this._followUntil) this._followUntil = until;
+            this._ensureLoop();
+        }
+
         clearConfetti() {
             if (!this.fx) return;
             this.fx.particles.length = 0;
@@ -1048,9 +1078,15 @@ void main() {
         clear() {
             if (this.fluid) {
                 this.fluid.sims.clear();
+                // Drop the cached bar list too: if the bars are gone (exit)
+                // the next tick must re-collect and find none, not keep
+                // shimmering a stale geometry.
+                this.fluid.bars = null;
+                this.fluid.recollect = true;
                 this._clearFluidCanvas(this.fluid);
                 this.fluid.hasContent = false;
                 this.fluid.wasMoving = false;
+                this._fluidAmbient = false;
             }
             if (this.fx) {
                 this.fx.particles.length = 0;
@@ -1214,19 +1250,39 @@ void main() {
             if (this._running) return;
             if (global.document && global.document.hidden) return;
             this._running = true;
+            this._ambientOnly = false;
             this._last = performance.now();
             this._raf = requestAnimationFrame(t => this._tick(t));
         }
 
         _tick(now) {
             if (!this._running) return;
+            // Lite has no FX owner, but configure()/kick() still raise the
+            // shared redraw flag. Left set, it would defeat the ambient
+            // frame-rate cap forever, so drop it when there is no FX pass.
+            if (!this.fx || !(this.features.confetti || this.features.objects)) {
+                this._fxDirty = false;
+            }
+            // Ranked-layout FLIP: the DOM rows keep moving under a CSS
+            // translate transition after kick(), so cached geometry and the
+            // crown anchor go stale. While the follow window is open treat
+            // every frame as a layout frame and force a present; the last
+            // frame just past the deadline lets the loop settle normally.
+            const following = now < this._followUntil;
+            if (following) {
+                this._measureDirty = true;
+                this._fluidDirty = true;
+                this._fxDirty = true;
+            }
             // High-refresh displays: stepping the shaders at 144Hz for a slosh
             // that reads identically at 60 just doubles the WebGL submits and
             // the compositor work on the overlay's canvases. Unless a kick or
             // resize explicitly asked for a redraw, wait for the next vsync so
             // the loop runs at <= ~80Hz (60 on 120Hz panels, 72 on 144Hz).
+            // When only the idle shimmer is left the gap widens to ~30fps.
+            const gap = this._ambientOnly ? AMBIENT_FRAME_MS : MIN_FRAME_MS;
             if (!this._fluidDirty && !this._fxDirty && !this._measureDirty
-                && now - this._lastDraw < MIN_FRAME_MS) {
+                && now - this._lastDraw < gap) {
                 this._raf = requestAnimationFrame(t => this._tick(t));
                 return;
             }
@@ -1241,6 +1297,7 @@ void main() {
             const measure = this._measureDirty;
             this._measureDirty = false;
             this._tickCount += 1;
+            this._fluidAmbient = false;
             try {
                 if (this.fluid && this.features.fluid) {
                     need = this._stepFluid(dt, measure) || need;
@@ -1253,12 +1310,28 @@ void main() {
                 return;
             }
             this.frames += 1;
-            if (need) {
+            if (following) need = true;
+            this._ambientOnly = !need && this._fluidAmbient;
+            if (need || this._ambientOnly) {
                 this._raf = requestAnimationFrame(t => this._tick(t));
             } else {
                 this._running = false;
                 this._raf = 0;
             }
+        }
+
+        // The shader's waves, caustics and bubbles are all driven by uTime -
+        // the GPU counterpart of the CSS liquid's rest drift (wave tile 18s,
+        // bubbles 11s, caustics 7.5s). Keeping them alive at a low idle rate
+        // stops the fluid from freezing into a still image between votes.
+        _ambientOk() {
+            if (global.document && global.document.hidden) return false;
+            if (this._reducedMotion === null) {
+                this._reducedMotion = global.matchMedia
+                    ? global.matchMedia('(prefers-reduced-motion: reduce)')
+                    : { matches: false };
+            }
+            return !this._reducedMotion.matches;
         }
 
         /* ---- fluid ---------------------------------------------------- */
@@ -1351,6 +1424,7 @@ void main() {
 
         _stepFluid(dt, measure) {
             const f = this.fluid;
+            this._fluidAmbient = false;
             if (!f) return false;
             if (!this.engine || !this.engine.bars) return false;
             if (!this._resizeFluid(f, measure)) return false;
@@ -1389,12 +1463,19 @@ void main() {
                 if (Math.abs(sim.target - sim.fill) > 0.0004 || Math.abs(sim.slosh) > 0.0012) moving = true;
             }
             f.time += dt;
-            if (!moving && !this._fluidDirty && !f.wasMoving) return false;
+            // At rest the CSS liquid keeps drifting (wave tile 18s, bubbles
+            // 11s, caustics 7.5s). The shader carries the same ambient motion
+            // in uTime, so once the slosh has settled keep presenting the
+            // fluid at a low idle rate (AMBIENT_FRAME_MS) instead of freezing
+            // on the last slosh frame until the next vote.
+            const ambient = this._ambientOk();
+            if (!moving && !this._fluidDirty && !f.wasMoving && !ambient) return false;
             this._renderFluid(f, bars);
             this._fluidDirty = false;
             f.frames += 1;
             f.hasContent = true;
             f.wasMoving = moving;
+            this._fluidAmbient = !moving && ambient;
             return moving;
         }
 

@@ -977,6 +977,7 @@ void main() {
                         alpha: 0,
                         anchorScale: 1,
                         el: null,
+                        titleEl: null,
                         color: [1, 0.8, 0.25]
                     }
                 };
@@ -1121,12 +1122,25 @@ void main() {
             const fx = this.fx;
             const c = fx.crown;
             const dpr = fx.dpr || 1;
+            const prevEl = c.el;
+            const prevTx = c.tx;
+            const prevTy = c.ty;
             c.anchorScale = anchor.scale || 1;
-            c.el = anchor.el || null;
+            if (c.el !== (anchor.el || null) || !c.titleEl || !c.titleEl.isConnected) {
+                c.el = anchor.el || null;
+                c.titleEl = c.el ? (c.el.querySelector('.rh-outcome-title') || c.el) : null;
+            }
             const pt = this._crownAnchor(c, dpr) || { x: (anchor.x || 0) * dpr, y: (anchor.y || 0) * dpr };
             const nx = pt.x;
             const ny = pt.y;
             const wasVisible = c.visible && !c.hiding;
+            // The engine calls crownTo on every refresh for the leader. A plain
+            // vote nudges the title by a pixel or two (the points text grows),
+            // which is a glide, not a new reign: only a new leader or a real
+            // relocation earns the spin. Spinning on every nudge kept the
+            // full-viewport FX canvas redrawing for ~2s out of every 4s.
+            const drift = Math.max(Math.abs(nx - prevTx), Math.abs(ny - prevTy));
+            const relocated = !wasVisible || prevEl !== c.el || drift > 6;
             if (!wasVisible) {
                 c.x = nx;
                 c.y = ny;
@@ -1137,7 +1151,7 @@ void main() {
                 c.alpha = 0;
                 c.spin = -0.5;
                 c.spinVel = 7.5;
-            } else {
+            } else if (relocated) {
                 c.spinVel = Math.max(c.spinVel, 5.0);
             }
             c.tx = nx;
@@ -1145,7 +1159,7 @@ void main() {
             if (anchor.color) c.color = parseColor(anchor.color);
             c.visible = true;
             c.hiding = false;
-            c.flying = true;
+            if (relocated || drift > 0.5) c.flying = true;
             this._fxDirty = true;
             this._ensureLoop();
         }
@@ -1156,8 +1170,10 @@ void main() {
         // crown first appears, and a fixed-viewport canvas has to follow it.
         _crownAnchor(c, dpr) {
             if (!c.el || !c.el.isConnected) return null;
-            const titleEl = c.el.querySelector('.rh-outcome-title') || c.el;
-            const rect = titleEl.getBoundingClientRect();
+            if (!c.titleEl || !c.titleEl.isConnected) {
+                c.titleEl = c.el.querySelector('.rh-outcome-title') || c.el;
+            }
+            const rect = c.titleEl.getBoundingClientRect();
             if (rect.width < 1 && rect.height < 1) return null;
             const sf = c.anchorScale || 1;
             return {
@@ -1452,8 +1468,10 @@ void main() {
             // reflow, leader change) but do not force a getBoundingClientRect
             // layout flush on every settled frame: layout frames (kick /
             // resize / ResizeObserver) always re-measure, and in-flight frames
-            // re-measure every other frame.
-            if (c.el && (measure || (c.flying && (this._tickCount & 1) === 0))) {
+            // re-measure every fourth frame - the crown spring chases the
+            // target anyway, so a 36Hz anchor is indistinguishable from a 144Hz
+            // one while halving the forced layouts during a flight.
+            if (c.el && (measure || (c.flying && (this._tickCount & 3) === 0))) {
                 const pt = this._crownAnchor(c, dpr || 1);
                 if (pt) {
                     c.tx = pt.x;

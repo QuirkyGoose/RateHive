@@ -10,7 +10,7 @@ can be switched off at any moment without touching the CSS engines. It is
 | **Real fluid** | Shader-drawn liquid in every option bar: a free surface with a wave, caustics, bubbles and a meniscus highlight, driven by a per-bar slosh spring that is kicked by the same fill deltas the CSS path uses. Draws the dark glass track too, so the row can stay transparent over it. | `.rh-gl-fluid-canvas` (inside `.rh-stage`, behind `.rh-bars`) | `lite`, `full` |
 | **Shader post effects** | A real post chain on the GL layer: the fluid (and separately the FX canvas) renders to an FBO texture, then heat haze, chromatic aberration, bloom and film grain grade it on the way to the screen. | both | `lite`, `full` |
 | **3D confetti** | GPU particles: perspective quads tumbling on three axes with two-sided lighting, replacing the 2D canvas bursts while on. | `.rh-gl-fx-canvas` (fixed, full viewport) | `full` |
-| **3D crown** | A lit crown mesh (band, five spikes, gem tips) that glides between leaders on a spring and re-measures its anchor every frame, replacing the SVG flyer while on. | `.rh-gl-fx-canvas` | `full` |
+| **3D crown** | A lit crown mesh (band, five spikes, gem tips) that glides between leaders on a spring and tracks its leader's title rect, replacing the SVG flyer while on. | `.rh-gl-fx-canvas` | `full` |
 
 Everything else — layout, typography, glass, borders, timers, popups, stamps,
 results — stays on the CSS/SVG path in every mode.
@@ -87,9 +87,23 @@ The layer is built around "render on demand, stop at rest":
   (every engine render), a window resize, or the canvas `ResizeObserver` (stage
   entry/reflow/wrap) — and animation frames reuse the cached canvas box, bar
   rects, fill targets and colours. The crown anchor is re-measured on layout
-  frames plus every other in-flight frame, never once the crown has settled.
+  frames plus every fourth in-flight frame (the title element is cached on the
+  crown, so no `querySelector` per sample), never once the crown has settled.
   Measured in headless Chrome: fluid tick 1.4–1.6 ms → **0.07 ms/frame**;
-  `_collectBars` once per update instead of once per frame.
+  `_collectBars` once per update instead of once per frame; `_crownAnchor`
+  0.92 ms → ~0.25 ms/call and 284 → 47 calls per 6s in the preview.
+- **The crown spins only for a real move.** The engine calls `crownTo()` on
+  every refresh for the leader, and a plain vote nudges the title by a pixel or
+  two (the points text grows). Re-spinning on every nudge kept the
+  full-viewport FX canvas redrawing ~2s out of every 4s in the preview. A
+  drift under 6px (same leader) is a silent glide that settles in a few
+  frames; only a new leader element or a larger relocation earns the spin
+  (`spinVel ≥ 5`), which matches the SVG flyer's snap-or-glide behaviour.
+- **No CSS slosh under the GPU fluid.** With `data-gl-fluid="on"` the CSS fill
+  is `display:none`, so `laminar-engine.js` stands down: `impulse()` returns
+  `false` and the slosh spring starts no rAF loop. (Without this the oscillator
+  kept writing style into a hidden subtree every frame — the preview's demo
+  votes arrive every 4.2s, so it never rested.)
 - **Scissored FX pass.** The FX canvas is full-viewport, but the content pass
   and its post chain are scissored (`gl.SCISSOR_TEST`) to the padded bounding
   box of the crown/confetti, unioned with the previous frame's box so pixels
@@ -176,9 +190,11 @@ argument, set by `js/overlay.js`):
   canvas as before. `clearAll()` calls `clearConfetti()` + `clear()`.
 - `flyCrown(bar)` / `hideCrown()` — when `wantsObjects()`, the engine hides the
   SVG flyer and calls `crownTo({ el, x, y, scale, color })`; the module tracks
-  the title element's rect each frame so the crown follows the stage entry and
-  reflows, and springs between leaders. `scale` is `0.62` in the edge strip
-  layout (1 everywhere else). `hideCrown()` calls `crownHide()`.
+  the title element's rect (layout frames + every fourth in-flight frame) so
+  the crown follows the stage entry and reflows, and springs between leaders.
+  A same-leader refresh that only nudges the title glides without re-spinning.
+  `scale` is `0.62` in the edge strip layout (1 everywhere else).
+  `hideCrown()` calls `crownHide()`.
 - `clear()` — empties both canvases, drops particles and the crown, resets
   fluid sims; called on new predictions, `clearAll()` and after exit.
 
@@ -218,7 +234,10 @@ and dashboard in headless Chromium:
   60+ fluid frames); the full-viewport FX post pass is scissored to the
   content box (`state.fxBox` ≤ 12% of the canvas area with a settled crown);
   the percentage chip drops the CSS goo filter in the strip and with the GPU
-  fluid on;
+  fluid on; the CSS slosh oscillator refuses impulses while the GPU fluid owns
+  the bars (`RateHiveLaminar.impulse()` → `false`, no `--slosh` inline style);
+  the 3D crown glides without re-spinning on a same-leader call and spins on a
+  new leader element;
 - `full`: both canvases, 3D crown pixels at the leader title anchor, SVG flyer
   hidden, win burst on the GPU layer with the 2D canvas left empty, confetti
   dies out and the loop stops with the crown retained, `clearAll()` empties

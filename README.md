@@ -86,7 +86,17 @@ heavier effects, all **off by default**:
 - **3D confetti** — perspective-tumbling GPU pieces with two-sided lighting,
   replacing the 2D canvas bursts in `full` mode.
 - **3D crown** — a lit crown mesh that springs between leaders, replacing the
-  SVG flyer in `full` mode.
+  SVG flyer in `full` mode. It only spins for a real move (a new leader or a
+  larger relocation); a plain vote's 1–2px title nudge is a silent glide, so
+  the full-viewport FX canvas is not redrawn for seconds after every vote.
+
+While the GPU fluid owns the bars, the CSS slosh oscillator stands down
+entirely (its fill is hidden and the shader runs its own slosh), and the CSS
+slosh itself writes inline transforms on the fluid's leaf layers instead of
+custom properties on the row — so the overlay no longer restyles its whole
+subtree on every frame the surface moves. On the dashboard preview this cut
+main-thread style recalc by roughly 3–5× and the GL loop's per-frame cost to
+~0.15 ms.
 
 The dashboard's **GPU Effects (WebGL)** section picks the mode
 (`off` / `auto` / `lite` / `full`), trims each effect, sets the effect

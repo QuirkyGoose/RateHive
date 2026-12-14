@@ -263,15 +263,35 @@ consequences matter for how it reads on stream:
   runs **zero** per-frame JavaScript. Records whose element left the DOM are
   dropped mid-loop.
 
-Two CSS custom properties are the entire JS→CSS contract:
+The two physics values are written straight onto the leaf layers as inline
+transforms — `translate3d(0, <x · travel>px, 0)` on `.rh-liquid-goo`,
+`.rh-liquid-sheen` and `.rh-liquid-surface`, and `scaleY(<flatness>)` on
+`.rh-wave-track`:
 
-| Property | Range | Meaning |
+| Value | Range | Meaning |
 | --- | --- | --- |
-| `--slosh` | −1.25 … 1.25 | Displacement in units of `--slosh-travel`. Positive = the level rose. |
-| `--wave-scale` | 0.12 … 1 | Flatness of the wave tile, mapped from `abs(v) / 4`. 0.12 at rest is the idle ripple; 1 is fully agitated. |
+| surge (`x · --slosh-travel`) | −3.75 … 3.75px (edge strip: ±2.5px) | Vertical displacement. Positive = the level rose, so the translate is negated. |
+| flatness | 0.12 … 1 | Flatness of the wave tile, mapped from `abs(v) / 4`. 0.12 at rest is the idle ripple; 1 is fully agitated. |
 
-Both are written with `toFixed(4)` / `toFixed(3)` so a settled capsule lands on
-exactly `0` and `0.12` rather than drifting on float noise.
+`--slosh-travel` is still the layout-owned dial (3px standard, 2px in the edge
+strip): the integrator reads it once per impulse and multiplies in JS. Both
+values are rounded (2 / 3 decimals) so a settled capsule lands on exactly `0`
+and `0.12` rather than drifting on float noise. `.rh-bar { --slosh: 0;
+--wave-scale: 0.12 }` stays as the CSS resting default for a capsule that has
+never been disturbed.
+
+**Why inline transforms, not custom properties.** Writing `--slosh` and
+`--wave-scale` onto `.rh-bar` was an inherited custom-property change on a row
+with ~40 descendants, and with the sheets' `:has()` rules reaching up to the
+stage Chromium restyled ~240 elements on every frame the spring moved. In the
+dashboard preview the oscillator never fully rests (demo votes arrive every
+4.2s), so that was a style recalculation of most of the overlay every frame —
+the main-thread cost behind the preview's stutter. An inline transform on each
+leaf layer restyles only that layer (four elements per bar) and produces the
+same computed value the custom property resolved to. While the GPU fluid is
+driving the bars (`data-gl-fluid="on"`) the oscillator stands down entirely:
+the CSS fill is `display:none` and the shader runs its own slosh, so
+`impulse()` returns `false` and no loop starts.
 
 **Why the surge and the flatness live on different elements.** They compose
 badly on one node: a `scaleY` keyed to `--wave-scale` with

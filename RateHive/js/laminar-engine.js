@@ -11,9 +11,10 @@
      - the spring tiers behind "Spring Intensity"
      - entry / exit / replay choreography and the height reflow spring
 
-   Animates nothing itself: it only sets classes, attributes and custom
-   properties. Every frame is still produced by the compositor from CSS, so
-   this stays OBS-safe (no WebGL, no canvas, no rAF loop).
+   Animates nothing itself: it only sets classes, attributes and the inline
+   transforms of the fluid's leaf layers. Every frame is still produced by the
+   compositor from CSS, so this stays OBS-safe (no WebGL, no canvas beyond the
+   short spring loop that parks itself once the surface is calm).
 
    Exposes exactly one global: window.RateHiveLaminar.
    ========================================================================== */
@@ -133,18 +134,54 @@
 
     function liquidEnabled(barEl) {
         const root = barEl.closest ? barEl.closest('#rh-root') : null;
-        return !root || root.dataset.liquid !== 'off';
+        if (!root) return true;
+        if (root.dataset.liquid === 'off') return false;
+        // The GPU fluid paints its own slosh and hides the CSS fill outright
+        // (.rh-bar-fill { display: none }); running the CSS oscillator would
+        // spend a style recalculation per frame animating a hidden subtree.
+        return root.dataset.glFluid !== 'on';
     }
 
     function clamp(v, lo, hi) {
         return v < lo ? lo : (v > hi ? hi : v);
     }
 
+    // The layers that consume the two physics values. Resolved once per bar:
+    // writing `--slosh` / `--wave-scale` on .rh-bar (an inherited custom
+    // property on a row with ~40 descendants, under :has() rules that reach
+    // up to the stage) restyled the whole overlay subtree every frame the
+    // spring moved. An inline transform on each leaf layer only restyles
+    // that leaf, and it is the same value the CSS custom property resolved to.
+    function surfaceNodes(barEl) {
+        const fill = barEl.querySelector ? barEl.querySelector('.rh-bar-fill') : null;
+        if (!fill) return null;
+        const goo = fill.querySelector('.rh-liquid-goo');
+        const sheen = fill.querySelector('.rh-liquid-sheen');
+        const surface = fill.querySelector('.rh-liquid-surface');
+        const track = fill.querySelector('.rh-wave-track');
+        if (!goo && !sheen && !surface && !track) return null;
+        return { fill, goo, sheen, surface, track, travel: 0 };
+    }
+
+    function readTravel(rec) {
+        const n = rec.nodes;
+        if (!n || !global.getComputedStyle) return;
+        n.travel = parseFloat(global.getComputedStyle(n.fill).getPropertyValue('--slosh-travel')) || 0;
+    }
+
     function writeSurface(rec, x, energy) {
-        const style = rec.el.style;
-        style.setProperty('--slosh', x.toFixed(4));
-        style.setProperty('--wave-scale',
-            (REST_WAVE_SCALE + (FULL_WAVE_SCALE - REST_WAVE_SCALE) * energy).toFixed(3));
+        const n = rec.nodes;
+        if (!n) return;
+        // Same geometry as translate3d(0, calc(var(--slosh) * var(--slosh-travel) * -1), 0).
+        const dy = (0 - x * n.travel).toFixed(2);
+        const shift = `translate3d(0, ${dy}px, 0)`;
+        if (n.goo) n.goo.style.transform = shift;
+        if (n.sheen) n.sheen.style.transform = shift;
+        if (n.surface) n.surface.style.transform = shift;
+        if (n.track) {
+            n.track.style.transform =
+                `scaleY(${(REST_WAVE_SCALE + (FULL_WAVE_SCALE - REST_WAVE_SCALE) * energy).toFixed(3)})`;
+        }
     }
 
     function frame(ts) {
@@ -206,9 +243,15 @@
             if (records[i].el === barEl) { rec = records[i]; break; }
         }
         if (!rec) {
-            rec = { el: barEl, x: 0, v: 0 };
+            rec = { el: barEl, x: 0, v: 0, nodes: surfaceNodes(barEl) };
+            if (!rec.nodes) return false;   // no fluid stack mounted: nothing to move
             records.push(rec);
+        } else if (!rec.nodes || !rec.nodes.fill.isConnected) {
+            // Bars are rebuilt on every render; re-bind to the fresh layers.
+            rec.nodes = surfaceNodes(barEl);
+            if (!rec.nodes) return false;
         }
+        readTravel(rec);
         // Impulses add to whatever motion is already there, so a second vote
         // mid-settle builds on the first instead of restarting it.
         rec.v = clamp(rec.v + change * PHYSICS.kick, -PHYSICS.maxV, PHYSICS.maxV);
@@ -221,7 +264,12 @@
     // capsule frozen mid-surge.
     function reset() {
         records.forEach(rec => {
-            if (rec.el.isConnected) writeSurface(rec, 0, 0);
+            if (!rec.el.isConnected) return;
+            if (!rec.nodes || !rec.nodes.fill.isConnected) rec.nodes = surfaceNodes(rec.el);
+            if (rec.nodes) {
+                readTravel(rec);
+                writeSurface(rec, 0, 0);
+            }
         });
         records = [];
         if (rafId) global.cancelAnimationFrame(rafId);

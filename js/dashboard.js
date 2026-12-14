@@ -51,7 +51,7 @@
         show_voters: 'true',
         number_format: 'full',
 
-        layout_mode: 'horizontal',
+        layout_mode: 'edge',
         option_lines: 'two-line',
         position: 'top-left',
         overlay_width: '1080',
@@ -104,7 +104,14 @@
         sound_refunded: 'synth',
         sound_whale: 'synth',
         sound_level: '1',
-        show_bg: 'gameplay'
+        show_bg: 'gameplay',
+
+        gl_effects: 'off',
+        gl_fluid: 'true',
+        gl_post: 'true',
+        gl_confetti: 'true',
+        gl_objects: 'true',
+        gl_strength: '1'
     };
 
     document.addEventListener('DOMContentLoaded', () => {
@@ -572,13 +579,52 @@
                 enableLiveAlert: (() => { const t = document.getElementById('enable_live_alert'); return t ? t.checked : true; })(),
                 showBgMode: value('show_bg'),
                 bgMode: value('show_bg'),
-                showPreviewBg: value('show_bg') !== 'false'
+                showPreviewBg: value('show_bg') !== 'false',
+
+                glEffects: value('gl_effects'),
+                glFluid: checked('gl_fluid', true),
+                glPost: checked('gl_post', true),
+                glConfetti: checked('gl_confetti', true),
+                glObjects: checked('gl_objects', true),
+                glStrength: parseFloat(value('gl_strength')) || 1
             };
+        }
+
+        // The preview frame owns the real WebGL contexts, so the only honest
+        // status readout is the one read back from it. Called after every
+        // config push (debounced by the caller) and on frame load.
+        function updateGlStatus() {
+            const el = document.getElementById('gl_status');
+            if (!el) return;
+            try {
+                const win = dashboardFrame && dashboardFrame.contentWindow;
+                const gl = win && win.RateHiveGL ? win.rateHiveGL : null;
+                if (!gl || !gl.state) {
+                    el.textContent = 'Waiting for preview\u2026';
+                    return;
+                }
+                const st = gl.state;
+                const names = {
+                    off: 'Off \u2014 CSS / SVG path',
+                    lite: 'Lite \u2014 fluid + post',
+                    full: 'Full \u2014 fluid, post, 3D confetti, 3D crown',
+                    fallback: 'Fallback \u2014 no hardware GPU, CSS path kept',
+                    reduced: 'Paused \u2014 reduced motion, CSS path kept',
+                    lost: 'Context lost \u2014 CSS path restored'
+                };
+                const head = names[st.mode] || st.mode;
+                const renderer = st.renderer ? ' \u00b7 ' + st.renderer : '';
+                const err = st.error ? ' \u00b7 ' + st.error : '';
+                el.textContent = head + renderer + err;
+            } catch (error) {
+                el.textContent = 'Preview not inspectable';
+            }
         }
 
         function syncDashboard() {
             if (!dashboardFrame || !dashboardFrame.contentWindow) return;
             dashboardFrame.contentWindow.postMessage({ type: 'rh_config', config: readConfig() }, window.location.origin);
+            setTimeout(updateGlStatus, 160);
         }
 
         // Engine Status is a readout, not decoration: it inspects the preview
@@ -628,6 +674,7 @@
 
             if (panel) panel.classList.toggle('is-degraded', active < rows.length);
             if (badge) badge.textContent = `${active} / ${rows.length} Active`;
+            updateGlStatus();
         }
 
         function updateReadouts() {
@@ -652,10 +699,24 @@
             if (alertEl && alertStateEl) alertStateEl.textContent = alertEl.checked ? 'On' : 'Off';
             // Newer switches share one readout rule: the state span next to the
             // knob mirrors the checkbox.
-            ['timer_ring', 'timer_closing_note', 'show_popup_avatars'].forEach(id => {
+            ['timer_ring', 'timer_closing_note', 'show_popup_avatars', 'gl_fluid', 'gl_post', 'gl_confetti', 'gl_objects'].forEach(id => {
                 const el = document.getElementById(id);
                 const stateEl = document.getElementById(id + '_state');
                 if (el && stateEl) stateEl.textContent = el.checked ? 'On' : 'Off';
+            });
+            // GPU effects: the four toggles only mean something inside an
+            // active mode, and the two 3D ones only exist in full. Disabling
+            // them keeps the UI honest about what lite will actually draw.
+            const glMode = value('gl_effects');
+            const glOn = glMode !== 'off';
+            const glFull = glMode === 'full' || glMode === 'auto';
+            ['gl_fluid', 'gl_post'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.disabled = !glOn;
+            });
+            ['gl_confetti', 'gl_objects'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.disabled = !glFull;
             });
             const set = (id, text) => {
                 const el = document.getElementById(id);
@@ -689,6 +750,7 @@
             set('val_results_hold', `${value('results_hold')}s`);
             set('val_sound_volume', `${Math.round(parseFloat(value('sound_volume')) * 100)}%`);
             set('val_sound_level', `${(parseFloat(value('sound_level')) || 1).toFixed(2)}x`);
+            set('val_gl_strength', `${(parseFloat(value('gl_strength')) || 1).toFixed(2)}x`);
         }
 
         // One read of the form, shared by the working copy, the OBS URL and

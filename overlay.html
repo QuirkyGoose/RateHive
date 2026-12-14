@@ -10,6 +10,9 @@
     <link rel="stylesheet" href="css/luminous-engine.css">
     <link rel="stylesheet" href="css/laminar-engine.css">
     <link rel="stylesheet" href="css/presets.css">
+    <!-- Optional WebGL layer: loaded last so it can hide the CSS fill / SVG
+         crown it replaces, and only while its data-gl-* attributes are on. -->
+    <link rel="stylesheet" href="css/gl-effects.css">
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
 </head>
 <body>
@@ -17,6 +20,7 @@
     <div id="rh-root"></div>
 
     <script src="js/confetti.js"></script>
+    <script src="js/gl-effects.js"></script>
     <!-- Laminar must load first: engine.js delegates all motion geometry,
          filters and entry/exit choreography to it. Audio must load before it
          too: engine.js owns no cue data, only the playSound(kind) call. -->

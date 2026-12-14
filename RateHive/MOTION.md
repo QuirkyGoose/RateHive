@@ -136,12 +136,16 @@ the capsules instead — above the stack is not an option, because the shell
 scales from its top-left corner and anything parked outside it is pushed off the
 viewport at any scale above 1.
 
-## Layouts: tug-of-war, leaderboard, spotlight
+## Layouts: tug-of-war, leaderboard, spotlight, edge strip
 
-Three layouts go beyond moving the level around a capsule — they change what
-the stack *is*. All three are pure CSS in `overlay.css` (structure) with one
-section of `presets.css` restating the fill for the Classic preset, so neither
-engine had to learn about them.
+Four layouts go beyond moving the level around a capsule — they change what
+the stack *is*. All four are pure CSS, so neither engine's JS had to learn
+about them. Tug-of-war, leaderboard and spotlight are geometry in `overlay.css`
+with one section of `presets.css` restating the fill for the Classic preset.
+The edge strip spans the three sheets — geometry in `overlay.css`, the
+docked-tab material in `luminous-engine.css`, the alert and stamp placement in
+`laminar-engine.css` — plus Classic §3d in `presets.css` and two rules in
+`gl-effects.css`.
 
 - **Tug-of-war** (`data-layout="tug"`): `.rh-bars` becomes one row and each
   `.rh-bar` is a segment whose `flex-grow` *is* `--fill-ratio` (floored at
@@ -157,6 +161,25 @@ engine had to learn about them.
   at `--rh-spot-height` (2.15 × bar height) and the chasers become equal chips
   in one row underneath. With no votes there is no leader, so every option
   sits as an equal chip.
+- **Edge strip** (`data-layout="edge"`): the super compact preset and the
+  default layout, docked flush to the page border picked by Screen Anchor
+  Position. `#rh-root` drops
+  its padding so the shell touches the viewport edge; `.rh-stage` becomes one
+  wrapped row where a micro header (status, title, pot + voters, timer) leads
+  and each `.rh-bar` is a hairline capsule at `--rh-edge-h` (~22.5px at
+  defaults) that keeps its clipped liquid fill, title, share and points. The
+  strip grows by wrapping to a second row rather than clipping, and micro
+  liquid tokens (`--rh-wave-amp: 1.5px`, `--slosh-travel: 2px`) keep the fill
+  from looking noisy inside the thin capsule. Geometry lives in `overlay.css`;
+  the docked-tab radius (`--rh-edge-radius`, per anchor) and shorter shadow are
+  material and live in `luminous-engine.css`; the live alert hangs outside the
+  strip and the stamp is pinned to the strip row in `laminar-engine.css`;
+  Classic restates its width encoding in `presets.css` §3d; `gl-effects.css`
+  keeps the flat row shadow and swaps the inline crown for the 3D one (scaled
+  0.62 in `flyCrown()`). Inline bet popups are `position: absolute` just
+  outside the stage (below, or above for bottom anchors) so they never resize
+  the strip, and the per-option voter label is dropped because the header
+  already shows the total.
 
 **Reordering is a FLIP on `translate`, not `transform`.** The DOM order *is*
 the display order — flexbox does the rest — so `syncRankOrder()` measures every
@@ -421,6 +444,43 @@ has one of its own on a focus ring; it never reaches OBS.)
 > entering from off-screen. The panel also sets `visibility:hidden`
 > after exiting, so a cropped source can additionally hide it entirely
 > on re-entry in some OBS versions — leave the extra room below.
+
+## GPU effects layer (optional, WebGL)
+
+`js/gl-effects.js` is an optional layer above the CSS/SVG engines, off by
+default (`gl_effects=off`). It never edits the sheets above; it replaces two
+pieces of DOM paint while its contexts are alive, via `data-gl-*` attributes on
+`#rh-root`:
+
+- **Fluid** (`data-gl-fluid="on"`) — `.rh-bar-fill` is hidden and `.rh-bar` goes
+  transparent; the shader draws the dark glass track and the liquid body on
+  `.rh-gl-fluid-canvas`, inserted inside `.rh-stage` before `.rh-bars` so the
+  DOM text stays above it. Fill ratios are read from the same inline
+  `--fill-ratio` / `--leader-ratio` variables the CSS path uses (tug segments
+  are full fill; `columns` / `vertical-rows` fill bottom-up). Each bar runs a
+  slosh spring kicked by fill deltas, and the GL fill eases toward its target
+  with the same viscous feel as the CSS transition. The loop stops when the
+  fill has caught up and the slosh has settled.
+- **Post** (`gl_post`) — after the fluid (or FX) pass renders to an FBO, a post
+  shader applies heat haze, chromatic aberration, bloom and film grain before
+  presenting. It only grades GL pixels, so alpha stays 0 over gameplay.
+- **3D confetti** (`data-gl-confetti="on"`, `full` only) — `fireConfetti()` in
+  `engine.js` routes start/win/whale bursts to GPU particles instead of the 2D
+  canvas. Each piece is a quad rotated on three axes in the vertex shader,
+  perspective-projected and two-sided lit; the loop ends when the last piece
+  dies or leaves the viewport.
+- **3D crown** (`data-gl-objects="on"`, `full` only) — `.rh-crown-fly` is hidden
+  and `flyCrown()` hands the target bar to `crownTo()`. The module re-measures
+  the title rect every frame (so the crown follows the stage entry and reflows),
+  springs toward it, spins fast while moving and settles to a static 3/4 view.
+  `hideCrown()` fades it out.
+
+Motion rules preserved: everything renders on demand and stops at rest (zero
+rAF callbacks while idle); `prefers-reduced-motion: reduce` resolves any
+non-off request to `reduced` and keeps the CSS path; `auto` stays on the CSS
+path under software rasterisers; context loss flips the datasets off, which
+restores the CSS fill and the SVG crown immediately. Details and the full dial
+table: [`GPU-EFFECTS.md`](GPU-EFFECTS.md).
 
 ## Reduced motion
 

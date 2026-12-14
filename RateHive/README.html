@@ -212,7 +212,7 @@
 
             <div class="feature-card">
                 <div class="feature-name">Two Rendering Engines</div>
-                <p>Everything is drawn with CSS and SVG &mdash; no WebGL, no canvas &mdash; so the overlay stays light enough to leave running for a whole stream. The only per-frame JavaScript is the liquid physics integrator, and it stops itself once every capsule is at rest. The dashboard's <span class="highlight">Engine Status</span> panel reports Luminous and Laminar as Active only after confirming their files actually loaded, so a partial upload shows up in the dashboard instead of as a flat-looking overlay mid-stream.</p>
+                <p>Everything is drawn with CSS and SVG &mdash; no WebGL, no canvas &mdash; so the overlay stays light enough to leave running for a whole stream. The only per-frame JavaScript is the liquid physics integrator, and it stops itself once every capsule is at rest. The dashboard's <span class="highlight">Engine Status</span> panel reports Luminous and Laminar as Active only after confirming their files actually loaded, so a partial upload shows up in the dashboard instead of as a flat-looking overlay mid-stream. The optional <span class="highlight">GPU Effects</span> layer below is additive: it never replaces this baseline.</p>
             </div>
 
             <div class="feature-card">
@@ -221,8 +221,8 @@
             </div>
 
             <div class="feature-card">
-                <div class="feature-name">Eight Layouts: Tug-of-War, Leaderboard &amp; Spotlight</div>
-                <p>On top of the horizontal capsules, stacked rows, pills and the two vertical layouts, three layouts change how the race reads. <span class="highlight">Tug-of-War</span> turns the whole stack into one capsule split between the options by share &mdash; the quickest read for a 2-option prediction. <span class="highlight">Leaderboard</span> sorts the rows by points, numbers them, and glides rows to their new place (a real FLIP move, not a re-entry) whenever the order changes. <span class="highlight">Spotlight</span> gives the leader a tall row of its own with every chaser as a compact chip underneath, and hands the big row over when the lead changes hands.</p>
+                <div class="feature-name">Nine Layouts: Tug-of-War, Leaderboard, Spotlight &amp; Edge Strip</div>
+                <p>On top of the horizontal capsules, stacked rows, pills and the two vertical layouts, four layouts change how the race reads. <span class="highlight">Tug-of-War</span> turns the whole stack into one capsule split between the options by share &mdash; the quickest read for a 2-option prediction. <span class="highlight">Leaderboard</span> sorts the rows by points, numbers them, and glides rows to their new place (a real FLIP move, not a re-entry) whenever the order changes. <span class="highlight">Spotlight</span> gives the leader a tall row of its own with every chaser as a compact chip underneath, and hands the big row over when the lead changes hands. And the <span class="highlight">Edge Strip</span> is the super compact one &mdash; and the default layout: a single hairline strip docked flush against the page border picked by Screen Anchor Position, with the status, title, pot, voters and timer leading the row and every option reduced to a micro capsule that still carries its title, share, points and a hairline liquid fill. Bet popups float just outside the strip instead of resizing it, and when the strip is too narrow for one row the capsules wrap to a second row rather than clipping a number.</p>
             </div>
 
             <div class="feature-card">
@@ -258,6 +258,11 @@
             <div class="feature-card">
                 <div class="feature-name">Self-Hosted Outfit Font</div>
                 <p>The default Outfit family now ships in <code>fonts/</code> as a variable woff2 and is declared by the stylesheet, with system faces behind it. The overlay no longer needs Google Fonts to be reachable to look the way it was designed &mdash; and the other families stay optional.</p>
+            </div>
+
+            <div class="feature-card">
+                <div class="feature-name">GPU Effects (WebGL): Real Fluid, Post Effects, 3D Confetti &amp; 3D Crown</div>
+                <p>An optional WebGL layer, <span class="highlight">off by default</span>, for when you want more than the CSS path can draw. <span class="highlight">Real Fluid</span> puts shader-drawn liquid in every bar &mdash; a sloshing wave surface, caustics, bubbles and a meniscus highlight, driven by the same vote deltas as the CSS fill. <span class="highlight">Shader Post Effects</span> run a real post chain over the GPU layer: bloom, chromatic aberration, heat haze and film grain, grading only WebGL pixels so transparent areas over gameplay stay clean. <span class="highlight">3D Confetti</span> replaces the 2D bursts with perspective-tumbling GPU pieces with two-sided lighting, and the <span class="highlight">3D Crown</span> is a lit crown mesh that springs between leaders instead of the SVG flyer. Pick <span class="highlight">Auto</span> (probes the renderer and stays on the CSS path under SwiftShader), <span class="highlight">Lite</span> (fluid + post) or <span class="highlight">Full</span> (all four), trim each effect, and dial <span class="highlight">Effect Strength</span>. It renders only while something is moving &mdash; zero idle rAF &mdash; and falls back to the CSS path on its own if WebGL is missing or the context is lost. A live readout in the dashboard shows the mode and renderer the preview frame actually reports.</p>
             </div>
 
             <div class="footer">

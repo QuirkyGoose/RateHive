@@ -1,0 +1,86 @@
+/* ==========================================================================
+   RateHive GPU effects layer - optional WebGL presentation
+   --------------------------------------------------------------------------
+   Loaded after the base sheet, both engines and the preset layer, because
+   when the GPU layer is on it replaces exactly two pieces of DOM paint:
+
+     .rh-bar-fill   the CSS liquid fill   ->  shader fluid on .rh-gl-fluid-canvas
+     .rh-crown-fly  the SVG flying crown  ->  3D crown on .rh-gl-fx-canvas
+
+   Everything else - layout, typography, glass, borders, timers, popups,
+   stamps, results - stays on the CSS/SVG path untouched. Every rule here is
+   keyed off a data-gl-* attribute that js/gl-effects.js only sets while the
+   matching WebGL context is alive, so switching the layer off (or losing a
+   context) restores the CSS path with no JS cleanup.
+
+   Canvases:
+     .rh-gl-fluid-canvas  inside .rh-stage, before .rh-bars, so DOM text and
+                          row chrome paint above the liquid. Covers the stage
+                          and is clipped by each bar's rounded rect in-shader.
+     .rh-gl-fx-canvas     fixed, full viewport, above the overlay and the 2D
+                          confetti canvas; carries the 3D crown and 3D confetti.
+   ========================================================================== */
+
+.rh-gl-fluid-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    pointer-events: none;
+    z-index: 0;
+}
+
+.rh-gl-fx-canvas {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    display: block;
+    pointer-events: none;
+    z-index: 950;
+}
+
+/* Rows sit above the fluid canvas. Without this the canvas (positioned,
+   z-index 0) would paint over the static rows and hide their text. */
+#rh-root[data-gl-fluid="on"] .rh-bars {
+    position: relative;
+    z-index: 2;
+}
+
+/* The shader paints the track as well as the liquid, so the row itself goes
+   transparent. Border, rim highlight and outer shadow stay in CSS; the inset
+   bottom darkening moves into the shader's track colour. The selector matches
+   the specificity of the layout and preset rules and this sheet loads last,
+   so tug segments and Classic capsules are covered too. */
+#rh-root[data-gl-fluid="on"] .rh-bar {
+    background: transparent;
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.28),
+        0 10px 24px rgba(0, 0, 0, 0.35);
+}
+
+#rh-root[data-gl-fluid="on"] .rh-bar-fill {
+    display: none;
+}
+
+/* The 3D crown replaces the SVG flyer while the FX context is alive. */
+#rh-root[data-gl-objects="on"] .rh-crown-fly {
+    opacity: 0 !important;
+}
+
+/* Edge strip: the panel is a hairline tab, so the shader-painted rows keep
+   the flat hairline shadow instead of the generic drop shadow. */
+#rh-root[data-gl-fluid="on"][data-layout="edge"] .rh-bar {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+/* Edge strip: the leader crown is the inline glyph in its reserved slot. With
+   3D objects on, the shader crown takes that slot (anchored left of the
+   title), so the inline glyph is hidden - the slot stays reserved. */
+#rh-root[data-gl-objects="on"][data-layout="edge"] .rh-winner-crown {
+    visibility: hidden !important;
+}
+
+/* Reduced motion is already handled by the engine (mode "reduced" keeps the
+   CSS path, whose own reduced-motion rules apply). Nothing to override here. */

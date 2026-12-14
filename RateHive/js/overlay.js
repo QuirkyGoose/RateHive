@@ -55,7 +55,7 @@
 
         includeTwoOptions: bool('include_two_options', false),
         showTitle: bool('show_title', true),
-        layoutMode: params.get('layout_mode') || 'horizontal',
+        layoutMode: params.get('layout_mode') || 'edge',
         optionLines: params.get('option_lines') || 'two-line',
         position: params.get('position') || 'top-left',
         overlayWidth: num('overlay_width', 1080, 480, 1880),
@@ -119,13 +119,27 @@
         backdropFrost: num('backdrop_frost', 0, 0, 100) / 100,
         enableLiveAlert: bool('enable_live_alert', true),
         bgMode: params.get('bg_mode') || (params.get('show_bg') === 'true' ? 'gameplay' : params.get('show_bg') === 'false' ? 'transparent' : 'gameplay'),
-        showPreviewBg: bool('show_bg', false)
+        showPreviewBg: bool('show_bg', false),
+
+        // Optional WebGL layer. Off by default: the CSS/SVG path is the
+        // baseline. 'auto' probes the renderer and stays on CSS under a
+        // software rasteriser; 'lite' (fluid + post) and 'full' (+ 3D
+        // confetti + 3D crown) are explicit overrides. The four switches trim
+        // what an active mode is allowed to draw.
+        glEffects: params.get('gl_effects') || 'off',
+        glFluid: bool('gl_fluid', true),
+        glPost: bool('gl_post', true),
+        glConfetti: bool('gl_confetti', true),
+        glObjects: bool('gl_objects', true),
+        glStrength: num('gl_strength', 1, 0, 1.5)
     };
 
     const effects = new window.CelebrationCanvas(document.getElementById('confetti-canvas'));
-    const engine = new window.RateHiveOverlay(document.getElementById('rh-root'), effects, config);
+    const glEffects = window.RateHiveGL ? new window.RateHiveGL(document.getElementById('rh-root')) : null;
+    const engine = new window.RateHiveOverlay(document.getElementById('rh-root'), effects, config, glEffects);
     window.rateHiveOverlay = engine;
     window.celebrationCanvas = effects;
+    window.rateHiveGL = glEffects;
 
     if (typeof engine.showStatusNotice !== 'function') {
         engine.showStatusNotice = function (text) {

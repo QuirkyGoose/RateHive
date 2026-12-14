@@ -972,6 +972,285 @@ body {
     background: rgba(0, 0, 0, 0.26);
 }
 
+/* ---- Edge strip (super compact, border-bound) ----------------------------
+   One hairline strip docked flush against the page border picked by Screen
+   Anchor Position, with the title bar and the bars sharing a single row.
+   It is the smallest footprint the overlay can take and still stays detail
+   rich: status, title, pot + voters and the timer lead the strip, and every
+   option keeps its title, share and points - just at micro scale.
+
+   Only geometry lives here. The docked tab shape (square on the sides that
+   touch the viewport, rounded inside corners, shorter shadow) is material
+   and lives in luminous-engine.css; the live alert and stamp scale are
+   motion and live in laminar-engine.css. */
+:root {
+    /* One strip height for the whole layout: the font size sets the floor so
+       micro type never clips, Bar Height can grow it up to a cap. */
+    --rh-edge-h: clamp(20px, max(calc(var(--rh-font-size) * 1.25), calc(var(--rh-bar-height) * 0.4)), 34px);
+    --rh-edge-fs: calc(var(--rh-font-size) * 0.56);
+}
+
+/* Bound to the border: no outer padding, so the strip sits flush against the
+   viewport edge for every anchor position (center still centres it). */
+#rh-root[data-layout="edge"] {
+    padding: 0;
+    /* Micro liquid: a shallower free surface so the wave stays inside a
+       hairline capsule. The derived wave tokens are restated because they
+       were resolved on :root from the :root values. */
+    --rh-wave-amp: 1.5px;
+    --rh-wave-pad: 2px;
+    --rh-wave-h: calc(var(--rh-wave-amp) * 2.333);
+    --rh-wave-seat: calc(var(--rh-wave-pad) + var(--rh-wave-amp) * 2.167 - 1px);
+    --slosh-travel: 2px;
+}
+
+/* Width follows Overlay Width with no viewport margin: the strip is already
+   flush with the border and needs no breathing room carved out of it. */
+#rh-root[data-layout="edge"] .rh-shell {
+    width: min(var(--rh-width), 100vw);
+}
+
+/* Header and bars share one row; results, inline popups and the preview hint
+   wrap onto their own rows underneath when they appear. */
+#rh-root[data-layout="edge"] .rh-stage {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    padding: 3px 8px;
+}
+
+/* The header sheds its inner chip and becomes plain micro text on the strip,
+   with a hairline rule separating it from the options. */
+#rh-root[data-layout="edge"] .rh-header {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 46%;
+    gap: 6px;
+    padding: 0 8px 0 2px;
+    background: none;
+    border: 0;
+    border-right: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 0;
+    box-shadow: none;
+}
+
+#rh-root[data-layout="edge"] .rh-title-wrap {
+    gap: 5px;
+}
+
+#rh-root[data-layout="edge"] .rh-status-pill {
+    gap: 4px;
+    padding: 0 1px;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    font-size: calc(var(--rh-font-size) * 0.5);
+    letter-spacing: 0.07em;
+}
+
+#rh-root[data-layout="edge"] .rh-status-dot {
+    width: 5px;
+    height: 5px;
+}
+
+#rh-root[data-layout="edge"] .rh-title-text {
+    font-size: calc(var(--rh-font-size) * 0.6);
+    line-height: 1.2;
+}
+
+#rh-root[data-layout="edge"] .rh-meta-wrap {
+    gap: 5px;
+}
+
+#rh-root[data-layout="edge"] .rh-total-pot {
+    font-size: calc(var(--rh-font-size) * 0.5);
+    white-space: nowrap;
+}
+
+#rh-root[data-layout="edge"] .rh-timer-pill {
+    min-width: 0;
+    padding: 1px 6px;
+    font-size: var(--rh-edge-fs);
+    line-height: 1.25;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+#rh-root[data-layout="edge"] .rh-timer-ring {
+    padding: 1px;
+}
+
+#rh-root[data-layout="edge"] .rh-timer-note {
+    margin-right: 0.4em;
+    font-size: 0.7em;
+}
+
+/* Floating timer (title hidden): a micro pill leading the strip. */
+#rh-root[data-layout="edge"] .rh-floating-timer {
+    align-self: center;
+    flex: 0 0 auto;
+    padding: 1px 6px;
+    font-size: var(--rh-edge-fs);
+    line-height: 1.25;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+/* Bars: equal-width hairline capsules in one row. They wrap to a second row
+   only when the strip is too narrow to give each option its minimum, so the
+   numbers are never clipped. */
+#rh-root[data-layout="edge"] .rh-bars {
+    flex: 1 1 0;
+    min-width: 0;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 3px clamp(2px, calc(var(--rh-bar-gap) * 0.5), 6px);
+}
+
+#rh-root[data-layout="edge"] .rh-bar,
+#rh-root[data-layout="edge"][data-option-lines="two-line"] .rh-bar {
+    flex: 1 1 118px;
+    min-width: 0;
+    height: var(--rh-edge-h);
+    border-radius: 999px;
+    border-color: rgba(255, 255, 255, 0.2);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+#rh-root[data-layout="edge"] .rh-bar.is-leader {
+    border-color: rgba(255, 255, 255, 0.42);
+}
+
+/* Non-liquid fill sits slightly inside the hairline capsule. Liquid keeps its
+   inset-0 clip rule from the Laminar sheet, which outranks this selector. */
+#rh-root[data-layout="edge"] .rh-bar-fill {
+    top: 3px;
+    bottom: 3px;
+}
+
+/* One line inside every capsule, whatever Option Text Layout says: a two-line
+   stack cannot fit a hairline strip. */
+#rh-root[data-layout="edge"] .rh-bar-content,
+#rh-root[data-layout="edge"][data-option-lines="two-line"] .rh-bar-content {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 5px;
+    min-width: 0;
+    padding: 0 7px;
+}
+
+#rh-root[data-layout="edge"] .rh-bar-left,
+#rh-root[data-layout="edge"][data-option-lines="two-line"] .rh-bar-left {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+    gap: 3px;
+}
+
+#rh-root[data-layout="edge"] .rh-rank {
+    display: none;
+}
+
+#rh-root[data-layout="edge"] .rh-crown-fly {
+    display: none;
+}
+
+/* The leader's crown is the inline glyph in its reserved slot; there is no
+   room in a hairline capsule for a separate flyer to land. */
+#rh-root[data-layout="edge"] .rh-bar.is-leader .rh-winner-crown,
+#rh-root[data-layout="edge"] .rh-bar.is-winner .rh-winner-crown {
+    display: inline-block;
+    visibility: visible;
+    font-size: calc(var(--rh-font-size) * 0.62);
+    line-height: 1;
+    filter: none;
+}
+
+#rh-root[data-layout="edge"] .rh-outcome-title {
+    font-size: var(--rh-edge-fs);
+    line-height: 1.15;
+}
+
+#rh-root[data-layout="edge"] .rh-bar-right,
+#rh-root[data-layout="edge"][data-option-lines="two-line"] .rh-bar-right {
+    flex: none;
+    width: auto;
+    justify-content: flex-end;
+    gap: 4px;
+}
+
+/* Share and points as bare micro numerals on the fill instead of chips:
+   50% <diamond>5,000. Turnout is already in the header as the total voter
+   count, so the per-option turnout label is dropped here - it costs ~20px of
+   title width in every capsule. */
+#rh-root[data-layout="edge"] .rh-outcome-pct,
+#rh-root[data-layout="edge"] .rh-outcome-users {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    margin-left: 0;
+    font-size: var(--rh-edge-fs);
+    font-weight: 800;
+    line-height: 1.15;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+}
+
+#rh-root[data-layout="edge"] .rh-outcome-users {
+    display: none;
+}
+
+#rh-root[data-layout="edge"] .rh-outcome-points {
+    min-width: 0;
+    margin-left: 0;
+    font-size: var(--rh-edge-fs);
+    line-height: 1.15;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+}
+
+#rh-root[data-layout="edge"] .rh-outcome-points::before {
+    width: 0.72em;
+    height: 0.72em;
+    margin-right: 0.26em;
+    vertical-align: -0.05em;
+}
+
+/* Secondary rows: the results showcase and the preview hint take a full row
+   of their own below the strip. Inline bet popups leave the flow entirely and
+   float just outside the strip (below it, or above it when docked to the
+   bottom border) so a bet landing never resizes the strip. */
+#rh-root[data-layout="edge"] .rh-results,
+#rh-root[data-layout="edge"] .rh-preview-hint {
+    flex: 1 0 100%;
+    margin-top: 0;
+}
+
+#rh-root[data-layout="edge"] .rh-popups-inline {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    margin: 0;
+    flex-wrap: wrap;
+}
+
+#rh-root[data-layout="edge"][data-position^="bottom-"] .rh-popups-inline {
+    top: auto;
+    bottom: calc(100% + 4px);
+}
+
+#rh-root[data-layout="edge"] .rh-popups-inline:empty {
+    display: none;
+}
+
+#rh-root[data-layout="edge"] .rh-results {
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 6px;
+}
+
 /* Bettor popups */
 .rh-popups-inline {
     display: flex;

@@ -1,0 +1,199 @@
+# GPU effects layer (optional WebGL)
+
+RateHive's baseline renderer is the two CSS/SVG engines. The GPU layer is a
+separate, optional WebGL 1 module that adds four heavier effects on top — and
+can be switched off at any moment without touching the CSS engines. It is
+**off by default**.
+
+| Effect | What it does | Canvas | On in |
+| --- | --- | --- | --- |
+| **Real fluid** | Shader-drawn liquid in every option bar: a free surface with a wave, caustics, bubbles and a meniscus highlight, driven by a per-bar slosh spring that is kicked by the same fill deltas the CSS path uses. Draws the dark glass track too, so the row can stay transparent over it. | `.rh-gl-fluid-canvas` (inside `.rh-stage`, behind `.rh-bars`) | `lite`, `full` |
+| **Shader post effects** | A real post chain on the GL layer: the fluid (and separately the FX canvas) renders to an FBO texture, then heat haze, chromatic aberration, bloom and film grain grade it on the way to the screen. | both | `lite`, `full` |
+| **3D confetti** | GPU particles: perspective quads tumbling on three axes with two-sided lighting, replacing the 2D canvas bursts while on. | `.rh-gl-fx-canvas` (fixed, full viewport) | `full` |
+| **3D crown** | A lit crown mesh (band, five spikes, gem tips) that glides between leaders on a spring and re-measures its anchor every frame, replacing the SVG flyer while on. | `.rh-gl-fx-canvas` | `full` |
+
+Everything else — layout, typography, glass, borders, timers, popups, stamps,
+results — stays on the CSS/SVG path in every mode.
+
+## Dials
+
+All dials live in the dashboard's **GPU Effects (WebGL)** section and in the
+OBS URL under the same names:
+
+| URL parameter | Dashboard control | Values | Default |
+| --- | --- | --- | --- |
+| `gl_effects` | GPU Effects Layer | `off`, `auto`, `lite`, `full` | `off` |
+| `gl_fluid` | Real Fluid Bars | `true` / `false` | `true` |
+| `gl_post` | Shader Post Effects | `true` / `false` | `true` |
+| `gl_confetti` | 3D Confetti | `true` / `false` | `true` |
+| `gl_objects` | 3D Crown | `true` / `false` | `true` |
+| `gl_strength` | Effect Strength | `0` – `1.5` | `1` |
+
+Mode semantics:
+
+- **`off`** — no WebGL context is created. The CSS/SVG path runs exactly as it
+  did before the module existed.
+- **`auto`** — probes the renderer in the overlay. On a hardware GPU it selects
+  `full`. Under a software rasteriser (`SwiftShader`, `llvmpipe`, Microsoft
+  Basic Render, …) it stays on the CSS path and reports `fallback`, because
+  WebGL on a CPU rasteriser is slower than the DOM path.
+- **`lite`** — forces the GPU path with fluid + post only. No FX canvas is
+  created.
+- **`full`** — forces the GPU path with all four effects. `lite` and `full` are
+  explicit overrides: they run even on a software rasteriser (useful for
+  testing, or for a machine whose GPU is fine but whose renderer string is
+  masked).
+- The four switches trim what an active mode may draw. In `lite` the two 3D
+  switches are disabled in the dashboard because lite never draws them.
+
+`gl_strength` scales fluid surface amplitude and the post chain (bloom
+radius/weight, aberration, haze, grain). `0` makes post a passthrough and
+flattens the surface.
+
+## Performance model
+
+The layer is built around "render on demand, stop at rest":
+
+- **One rAF loop**, owned by `RateHiveGL`, and only while something is moving.
+  The fluid loop runs until every bar's fill has caught its target and every
+  slosh spring has settled; the FX loop runs until the crown is at rest and the
+  last confetti piece has died or left the screen. At idle there are **zero**
+  rAF callbacks — not a low-frame-rate loop. The canvases keep their last
+  presented frame.
+- **Two contexts, not more.** The fluid context draws only the bars; the FX
+  context draws only the crown, confetti and their post pass. Neither is
+  created until a mode needs it.
+- **DPR capped at 1.5** for both canvases, so a 4K/150% display does not
+  quadruple fragment cost.
+- **Lite post is cheaper**: 4 bloom taps instead of 8 and reduced aberration
+  and haze weights (the `uFull` uniform in `POST_FS`).
+- **No always-on grain over the screen.** Post effects only grade pixels the
+  GL layer itself drew; transparent areas stay transparent, so nothing tints
+  the gameplay behind a transparent OBS Browser Source.
+- **Reduced motion wins.** With `prefers-reduced-motion: reduce`, any non-off
+  request resolves to `reduced` and the CSS path (with its own reduced-motion
+  rules) runs instead.
+
+What this means for OBS: on a hardware GPU the WebGL layer is usually cheaper
+than the SVG goo filter + `backdrop-filter` it replaces for the bars, and the
+main cost is the frames spent animating. On a software rasteriser (or a VM with
+no GPU passthrough) the cost is much higher, which is why `auto` refuses to
+enable there.
+
+## OBS and transparency
+
+Both canvases are created with `alpha: true, premultipliedAlpha: true` and every
+shader writes premultiplied alpha, leaving pixels outside its own geometry at
+alpha 0. The fluid canvas sits inside `.rh-stage` before `.rh-bars`, so DOM text
+and row chrome paint above the liquid; the FX canvas is `position: fixed` at
+`z-index: 950`, above the overlay and the 2D confetti canvas.
+
+A WebGL canvas cannot sample the gameplay behind a transparent Browser Source,
+so the fluid is lit procedurally (gradient + caustics + meniscus), not by
+refracting real scene pixels. That is the same trade-off the CSS path makes.
+
+## Fallbacks
+
+The module never leaves the overlay worse than the CSS path:
+
+- **No WebGL** → mode `fallback`; no canvases; CSS fill and SVG crown.
+- **Shader/program/FBO failure** → the failing context is destroyed, features
+  switch off, `data-gl="fallback"`, and the error is exposed on
+  `rateHiveGL.state.error` and in the dashboard readout.
+- **Context loss** (`webglcontextlost`) → `data-gl="lost"` and the feature
+  attributes flip off immediately, which restores the CSS fill and the SVG
+  crown by stylesheet rule alone. On `webglcontextrestored` the layer rebuilds
+  its contexts and returns to the requested mode.
+- **Reduced motion** → mode `reduced`; CSS path.
+- Turning `gl_effects` to `off` (or switching fluid/objects off) destroys the
+  contexts and removes the canvases; nothing needs a reload.
+
+All of this is driven by `data-gl*` attributes on `#rh-root`, set only by
+`js/gl-effects.js`:
+
+```
+data-gl            off | auto-resolved (lite/full) | fallback | reduced | lost
+data-gl-fluid      on | off
+data-gl-post       on | off
+data-gl-confetti   on | off
+data-gl-objects    on | off
+```
+
+`css/gl-effects.css` is loaded last and keys only off those attributes:
+
+- `[data-gl-fluid="on"]` — rows transparent with the rim highlight kept, CSS
+  `.rh-bar-fill` hidden, `.rh-bars` raised above the fluid canvas.
+- `[data-gl-objects="on"]` — `.rh-crown-fly` hidden.
+- `[data-gl-fluid="on"][data-layout="edge"]` — the edge strip's row shadow is
+  reduced to a flat hairline (no deep drop shadow around a 22px capsule).
+- `[data-gl-objects="on"][data-layout="edge"]` — the inline `.rh-winner-crown`
+  is hidden too, because the strip shows the crown in that inline slot rather
+  than the flyer; `flyCrown()` passes `scale: 0.62` (and shifts the anchor by
+  `15 × scale`) so the 3D crown matches the micro type.
+
+## Engine seam
+
+`js/engine.js` treats the module as optional (`this.gl`, fourth constructor
+argument, set by `js/overlay.js`):
+
+- `attach(engine)` — called at the end of `build()`, gives the module the stage
+  and bars container.
+- `configure(config)` — called from `applyStyles()` on every config change;
+  resolves the mode, creates/destroys canvases and updates the datasets.
+- `kick()` — called from `refresh()` (and `replayEntry`); asks for one render
+  pass. The module decides whether anything is still moving afterwards.
+- `fireConfetti(kind, intensity, bounds, color)` — routes to `burstStart` /
+  `burstWin` on the GPU layer when `wantsConfetti()`, otherwise to the 2D
+  canvas as before. `clearAll()` calls `clearConfetti()` + `clear()`.
+- `flyCrown(bar)` / `hideCrown()` — when `wantsObjects()`, the engine hides the
+  SVG flyer and calls `crownTo({ el, x, y, scale, color })`; the module tracks
+  the title element's rect each frame so the crown follows the stage entry and
+  reflows, and springs between leaders. `scale` is `0.62` in the edge strip
+  layout (1 everywhere else). `hideCrown()` calls `crownHide()`.
+- `clear()` — empties both canvases, drops particles and the crown, resets
+  fluid sims; called on new predictions, `clearAll()` and after exit.
+
+The CSS engines (`luminous-engine.css`, `laminar-engine.css`, `presets.css`)
+are not modified by this layer.
+
+## Files
+
+| File | Role |
+| --- | --- |
+| `js/gl-effects.js` | `RateHiveGL`: GPU probe, shaders, meshes, simulation, render loop, fallback, test helpers (`capture`, `probe`, `simulateContextLoss/Restore`). Exposes `window.RateHiveGL` and `window.rateHiveGL`. |
+| `css/gl-effects.css` | The two replacement rules and canvas positioning. |
+| `overlay.html`, `obs-test.html` | Load the stylesheet last and the script before `overlay.js`. |
+| `js/overlay.js` | URL parameters (`gl_effects`, `gl_fluid`, `gl_post`, `gl_confetti`, `gl_objects`, `gl_strength`), constructs `RateHiveGL` and passes it to the engine. |
+| `js/engine.js` | Defaults, `applyStyles` hook, `fireConfetti`, crown routing, kick/clear. |
+| `index.html`, `js/dashboard.js`, `css/dashboard.css` | GPU Effects section, defaults, readouts, dependent-switch disabling, live GPU readout, URL round-trip. |
+
+## Testing
+
+`tests/gl-effects.cjs` (in the default `npm test` set) drives the built overlay
+and dashboard in headless Chromium:
+
+- default off: no canvases, no frames, CSS fill still painted;
+- `lite`: fluid + post datasets, canvas placement ahead of `.rh-bars`, backing
+  store matches the CSS box, fluid pixels inside bars, liquid vs dark track
+  across the fill edge, alpha 0 outside bars, stop-at-rest (frame count frozen
+  while idle), per-effect toggles through `updateConfig`;
+- vertical (`columns`) layout: liquid at the base, track at the top;
+- edge strip layout (`layout_mode=edge`, covered by `tests/new-features.cjs`):
+  fluid canvas backing store matches the thin strip, shader liquid paints
+  inside each micro capsule while `.rh-bar-fill` stays hidden;
+- `full`: both canvases, 3D crown pixels at the leader title anchor, SVG flyer
+  hidden, win burst on the GPU layer with the 2D canvas left empty, confetti
+  dies out and the loop stops with the crown retained, `clearAll()` empties
+  both canvases;
+- `auto` against the detected renderer (hardware → `full`, software →
+  `fallback`);
+- reduced motion → `reduced`, CSS path;
+- context loss → `lost` with CSS fill restored, restore → rebuilt GL layer;
+- dashboard: controls/defaults, dependent disabling, OBS URL contains
+  `gl_effects=full`, live status line, preview frame sync, strength slider,
+  lite drop, reset, URL import.
+
+Test-only helpers on the instance: `capture('fluid'|'fx')` reads the offscreen
+target and returns coverage stats; `probe('fluid'|'fx', x, y)` returns RGBA at
+a canvas-local CSS pixel; `state` returns mode, renderer, software flag,
+features, frame counters, particle count and crown visibility.

@@ -253,9 +253,9 @@
 
                     <div class="setting-group">
                         <label for="layout_mode">Bar Layout Style</label>
-                        <span class="hint">Side-by-side expanding bars, stacked rows, floating pills, vertical columns / rows, one split tug-of-war bar, a ranked leaderboard, or a spotlight on the leader.</span>
+                        <span class="hint">Side-by-side expanding bars, stacked rows, floating pills, vertical columns / rows, one split tug-of-war bar, a ranked leaderboard, a spotlight on the leader, or the default super compact edge strip docked flush to the page border.</span>
                         <select id="layout_mode">
-                            <option value="horizontal" selected>Horizontal Expanding Bars (Classic)</option>
+                            <option value="horizontal">Horizontal Expanding Bars (Classic)</option>
                             <option value="stacked">Stacked Progress Rows</option>
                             <option value="pills">Floating Grid Pills</option>
                             <option value="columns">Vertical Columns &mdash; level rises up</option>
@@ -263,6 +263,7 @@
                             <option value="tug">Tug-of-War &mdash; one bar split by share</option>
                             <option value="leaderboard">Leaderboard &mdash; ranked rows that reorder</option>
                             <option value="spotlight">Spotlight &mdash; leader big, chasers below</option>
+                            <option value="edge" selected>Edge Strip &mdash; super compact, bound to the page border (default)</option>
                         </select>
                     </div>
 
@@ -519,6 +520,72 @@
                             <option value="soft-fade">Soft Fade (opacity only)</option>
                             <option value="classic-rise">Classic Rise (8px lift + fade)</option>
                         </select>
+                    </div>
+                </div>
+
+                <div class="section-heading">GPU Effects (WebGL)</div>
+                <div class="settings-grid">
+                    <div class="setting-group">
+                        <label for="gl_effects">GPU Effects Layer</label>
+                        <span class="hint">Optional WebGL layer for the heaviest visuals: real fluid in the bars, shader post effects, 3D confetti and a 3D crown. <strong>Off</strong> is the default CSS/SVG path. <strong>Auto</strong> probes the renderer inside the overlay and switches itself on only on a hardware GPU. <strong>Lite</strong> forces fluid + post; <strong>Full</strong> adds 3D confetti and the 3D crown. Everything renders only while something is moving, so idle cost is zero. If WebGL is unavailable or the context is lost, the overlay falls back to the CSS path by itself.</span>
+                        <select id="gl_effects">
+                            <option value="off" selected>Off &mdash; CSS / SVG path (default)</option>
+                            <option value="auto">Auto &mdash; hardware GPU only</option>
+                            <option value="lite">Lite &mdash; fluid + post effects</option>
+                            <option value="full">Full &mdash; fluid, post, 3D confetti, 3D crown</option>
+                        </select>
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="gl_fluid">Real Fluid Bars</label>
+                        <span class="hint">Shader-drawn liquid in each option bar: sloshing surface driven by vote changes, caustics and bubbles. Replaces the CSS liquid fill while on.</span>
+                        <label class="switch-row" for="gl_fluid">
+                            <input type="checkbox" class="switch" id="gl_fluid" checked>
+                            <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+                            <span class="switch-state" id="gl_fluid_state">On</span>
+                        </label>
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="gl_post">Shader Post Effects</label>
+                        <span class="hint">Grades the GPU layer on its way to the screen: bloom, chromatic aberration, heat haze and film grain. Only touches WebGL pixels, so transparent areas over gameplay stay clean.</span>
+                        <label class="switch-row" for="gl_post">
+                            <input type="checkbox" class="switch" id="gl_post" checked>
+                            <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+                            <span class="switch-state" id="gl_post_state">On</span>
+                        </label>
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="gl_confetti">3D Confetti</label>
+                        <span class="hint">Full mode only. Perspective-tumbling GPU ribbons, discs, hexes and stars with two-sided lighting, replacing the 2D canvas bursts while on.</span>
+                        <label class="switch-row" for="gl_confetti">
+                            <input type="checkbox" class="switch" id="gl_confetti" checked>
+                            <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+                            <span class="switch-state" id="gl_confetti_state">On</span>
+                        </label>
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="gl_objects">3D Crown</label>
+                        <span class="hint">Full mode only. A lit 3D crown mesh that glides between leaders on a spring, replacing the SVG flyer while on.</span>
+                        <label class="switch-row" for="gl_objects">
+                            <input type="checkbox" class="switch" id="gl_objects" checked>
+                            <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+                            <span class="switch-state" id="gl_objects_state">On</span>
+                        </label>
+                    </div>
+
+                    <div class="setting-group">
+                        <label for="gl_strength">Effect Strength <span class="range-val" id="val_gl_strength">1.00x</span></label>
+                        <span class="hint">Scales fluid surface amplitude and the post chain (bloom, aberration, haze, grain). 1.00x is the tuned look; 0 is nearly flat.</span>
+                        <input type="range" id="gl_strength" value="1" min="0" max="1.5" step="0.05">
+                    </div>
+
+                    <div class="setting-group">
+                        <label>Live GPU Readout</label>
+                        <span class="hint">Read back from the preview frame: the mode actually running and the renderer string the browser reports. Software rasterisers (SwiftShader) are why Auto stays on the CSS path.</span>
+                        <div class="gl-status" id="gl_status" role="status" aria-live="polite">Waiting for preview&hellip;</div>
                     </div>
                 </div>
 

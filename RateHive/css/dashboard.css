@@ -987,6 +987,20 @@ html {
     color: #fca5a5;
 }
 
+/* Live GPU readout in the GPU Effects section: one wrapping line so a long
+   renderer string (ANGLE / Vulkan / SwiftShader) never blows out the grid. */
+.gl-status {
+    margin-top: 0.25rem;
+    padding: 0.45rem 0.65rem;
+    border-radius: 10px;
+    background: rgba(8, 10, 14, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    font-size: 0.78rem;
+    line-height: 1.35;
+    color: #cbd5f5;
+    word-break: break-word;
+}
+
 @media (prefers-reduced-motion: reduce) {
     *,
     *::before,

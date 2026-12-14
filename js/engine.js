@@ -62,7 +62,7 @@
         previewMode: false,
         includeTwoOptions: false,
         showTitle: true,
-        layoutMode: 'horizontal',
+        layoutMode: 'edge',
         optionLines: 'two-line',
         position: 'top-left',
         overlayWidth: 1080,
@@ -120,7 +120,14 @@
         rimBrightness: 1,
         blobOpacity: 1,
         bgMode: 'transparent',
-        showPreviewBg: false
+        showPreviewBg: false,
+        // Optional WebGL layer (js/gl-effects.js). Off by default.
+        glEffects: 'off',
+        glFluid: true,
+        glPost: true,
+        glConfetti: true,
+        glObjects: true,
+        glStrength: 1
     };
 
     // Outfit is self-hosted (fonts/, declared in overlay.css) with system
@@ -148,9 +155,10 @@
     };
 
     class RateHiveOverlay {
-        constructor(root, effects, config) {
+        constructor(root, effects, config, gl) {
             this.root = root;
             this.effects = effects;
+            this.gl = gl || null;
             this.config = Object.assign({}, DEFAULTS, config || {});
 
             this.prediction = null;
@@ -253,6 +261,11 @@
             // them to #rh-root so they exist before any bar paints.
             this.gooSvg = LAMINAR.mountFilters(this.root);
             this.root.append(this.shell, this.cornerPopups);
+
+            // The optional WebGL layer needs the stage and the bars container
+            // to place its canvas and measure rows. Attach before
+            // applyStyles(), which is what configures it.
+            if (this.gl && typeof this.gl.attach === 'function') this.gl.attach(this);
 
             this.titleText = this.header.querySelector('.rh-title-text');
             this.statusPill = this.header.querySelector('.rh-status-pill');
@@ -368,6 +381,16 @@
                 if (entry.el.parentNode !== target) target.appendChild(entry.el);
             });
 
+            // ---- Optional GPU layer (js/gl-effects.js) ----
+            // The module owns the data-gl-* attributes and creates/destroys
+            // its canvases. Without the module the root still advertises
+            // data-gl="off" so the CSS path is always the documented default.
+            if (this.gl && typeof this.gl.configure === 'function') {
+                this.gl.configure(c);
+            } else {
+                this.root.dataset.gl = 'off';
+            }
+
             this.updateHeaderVisibility();
         }
 
@@ -408,6 +431,20 @@
         replayEntry() {
             if (!this.prediction) return;
             LAMINAR.replay(this.shell, this.stage, this.bars);
+            if (this.gl && this.gl.kick) this.gl.kick();
+        }
+
+        // One routing point for celebration particles. When the optional GPU
+        // layer is active with confetti enabled, the 3D WebGL burst replaces
+        // the 2D canvas burst; otherwise the original 2D path runs unchanged.
+        fireConfetti(kind, intensity, bounds, color) {
+            if (this.gl && this.gl.wantsConfetti && this.gl.wantsConfetti()) {
+                if (kind === 'win') this.gl.burstWin(intensity, bounds, color);
+                else this.gl.burstStart(intensity, bounds);
+                return;
+            }
+            if (kind === 'win') this.effects.burstWin(intensity, bounds, color);
+            else this.effects.burstStart(intensity, bounds);
         }
 
         updateHeaderVisibility() {
@@ -538,7 +575,7 @@
 
             if (!opts.silent && !opts.isMidstreamResume) {
                 if (this.config.confettiMode === 'both' || this.config.confettiMode === 'start') {
-                    this.later(() => this.effects.burstStart(this.config.confettiIntensity, this.bars.getBoundingClientRect()), 120);
+                    this.later(() => this.fireConfetti('start', this.config.confettiIntensity, this.bars.getBoundingClientRect()), 120);
                 }
             }
         }
@@ -665,7 +702,7 @@
                     const rect = winnerBarEl && winnerBarEl.getBoundingClientRect().width > 0
                         ? winnerBarEl.getBoundingClientRect()
                         : this.bars.getBoundingClientRect();
-                    this.effects.burstWin(this.config.confettiIntensity, rect, winnerColor);
+                    this.fireConfetti('win', this.config.confettiIntensity, rect, winnerColor);
                 }, 760);
             }
 
@@ -691,12 +728,23 @@
             this.cornerPopups.innerHTML = '';
             this.previewHint.classList.add('hidden');
             this.hideCrown();
+            if (this.gl) {
+                if (this.gl.clearConfetti) this.gl.clearConfetti();
+                if (this.gl.clear) this.gl.clear();
+            }
             this.effects.clear();
             this.updatePhotoFinish();
             this.hideNow();
         }
 
         fadeOut() {
+            // Crown and confetti live on the fixed FX canvas, so they leave
+            // now; the fluid canvas is a child of the stage and slides out
+            // with it, then clears once the bars are removed below.
+            if (this.gl) {
+                if (this.gl.crownHide) this.gl.crownHide();
+                if (this.gl.clearConfetti) this.gl.clearConfetti();
+            }
             LAMINAR.beginExit(this.stage);
             this.later(() => {
                 if (!this.stage.classList.contains('is-visible')) {
@@ -708,6 +756,7 @@
                     this.header.classList.add('hidden');
                     this.floatingTimer.classList.add('hidden');
                     this.liveAlert.classList.remove('is-in', 'is-out');
+                    if (this.gl && this.gl.clear) this.gl.clear();
                 }
             }, LAMINAR.EXIT_MS);
         }
@@ -724,6 +773,7 @@
             this.results.classList.add('hidden');
             this.header.classList.add('hidden');
             this.floatingTimer.classList.add('hidden');
+            if (this.gl && this.gl.clear) this.gl.clear();
         }
 
         renderPrediction(animateIn) {
@@ -731,6 +781,7 @@
             if (!prediction) return;
             this._leaderId = null;
             this._crownShown = false;
+            if (this.gl && this.gl.crownHide) this.gl.crownHide();
             if (this.crownFly) {
                 this.crownFly.style.opacity = '0';
                 this.crownFly.classList.remove('is-gliding');
@@ -758,6 +809,7 @@
             // them is dead weight; the next refresh pours the new bars in.
             LAMINAR.reset();
             this._fillRatios.clear();
+            if (this.gl && this.gl.clear) this.gl.clear();
 
             this.envLayer.innerHTML = '';
             prediction.outcomes.forEach((outcome, index) => {
@@ -814,6 +866,7 @@
 
         hideCrown() {
             this._crownShown = false;
+            if (this.gl && this.gl.crownHide) this.gl.crownHide();
             if (this.crownFly) {
                 this.crownFly.style.opacity = '0';
                 this.crownFly.classList.remove('is-gliding');
@@ -843,6 +896,33 @@
                 for (const child of this.bars.children) {
                     if (child.dataset.outcomeId === this._leaderId) { prevBar = child; break; }
                 }
+            }
+
+            // GPU objects path: the 3D crown lives on the fixed FX canvas in
+            // viewport pixels, so it takes the title's real screen rect rather
+            // than the stage-local coordinates the SVG flyer uses. The spring
+            // between leaders is owned by js/gl-effects.js.
+            if (this.gl && this.gl.wantsObjects && this.gl.wantsObjects()) {
+                const titleEl = targetBar.querySelector('.rh-outcome-title');
+                const rect = titleEl ? titleEl.getBoundingClientRect() : targetBar.getBoundingClientRect();
+                const stageRect = this.stage.getBoundingClientRect();
+                const sf = (this.stage.offsetWidth > 0 ? stageRect.width / this.stage.offsetWidth : 1) || 1;
+                // The edge strip's crown slot is micro (0.62em), so the 3D
+                // crown scales down with it; anchor scale also drives the
+                // 15px slot offset in js/gl-effects.js, so both stay in step.
+                const crownScale = sf * (this.config.layoutMode === 'edge' ? 0.62 : 1);
+                this.crownFly.style.opacity = '0';
+                this.crownFly.classList.remove('is-gliding');
+                this.gl.crownTo({
+                    el: targetBar,
+                    x: rect.left - 15 * crownScale,
+                    y: rect.top + rect.height / 2,
+                    scale: crownScale,
+                    color: targetBar.style.getPropertyValue('--bar-color') || '#facc15'
+                });
+                this._crownXY = { x: toX, y: toY };
+                this._crownShown = true;
+                return;
             }
 
             if (!prevBar || prevBar === targetBar) {
@@ -1026,6 +1106,9 @@
             this.syncRankOrder(prediction);
             // Photo finish: last 15s with the top two within 8 points of share.
             this.updatePhotoFinish();
+            // Optional GPU layer: one render pass after every data change. The
+            // module stops on its own once the fill and slosh springs settle.
+            if (this.gl && this.gl.kick) this.gl.kick();
         }
 
         // Adds a class for a fixed time, restarting the animation if the
@@ -1415,7 +1498,7 @@
                     // Whale surge: a ripple runs up the affected bar as its
                     // fill jumps, alongside the subtle sparkle burst.
                     this.flashClass(bar, 'is-whale-surge', 1250);
-                    this.effects.burstWin('subtle', bar.getBoundingClientRect(), outcomeColor);
+                    this.fireConfetti('win', 'subtle', bar.getBoundingClientRect(), outcomeColor);
                 }, 180);
             }
 

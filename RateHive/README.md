@@ -18,12 +18,13 @@ celebrated with sparkle confetti.
 - Top-predictor chat-color tinting, or curated color themes (Neon Cyber, Sunset Gold, Royal Amethyst, Emerald Mint)
 - Lock and result animations with confetti (paid / refunded states), staged as a beat: stamp → losers dim → winner surge → crown → confetti in the winner's colour → results cards
 - Extensive dashboard customization: overlay design (RateHive / Classic), layout, fonts, corner radius, popups, and confetti — every setting updates the preview and OBS URL in real time
-- Eight bar layouts: horizontal capsules, stacked progress rows, floating grid pills, vertical columns and vertical rows (level grows up from the floor), plus **tug-of-war** (one capsule split between the options by share), **leaderboard** (ranked rows with rank badges that reorder as the lead changes) and **spotlight** (the leader gets a tall row, the chasers sit as chips underneath). The two vertical layouts are the compact ones: roughly 1:2 portrait capsules, narrow enough to sit in a corner without a panel behind them
+- Nine bar layouts: horizontal capsules, stacked progress rows, floating grid pills, vertical columns and vertical rows (level grows up from the floor), **tug-of-war** (one capsule split between the options by share), **leaderboard** (ranked rows with rank badges that reorder as the lead changes), **spotlight** (the leader gets a tall row, the chasers sit as chips underneath) and the **edge strip** — the default layout, a super compact single-row ticker docked flush against the page border picked by Screen Anchor Position, where status, title, pot, voters and timer lead the strip and every option keeps its title, share, points and a hairline liquid fill. The two vertical layouts are the compact ones: roughly 1:2 portrait capsules, narrow enough to sit in a corner without a panel behind them
 - Live race feedback: an **overtake** moment when the lead changes hands (new leader pulses with a light sweep, the dethroned row flashes cold), and a **photo finish** in the last 15 seconds when the top two are within 8 points of share (both rows breathe, the runner-up warms to amber)
 - Timer options: **clock** (`01:30`, `00:45`) or **short** (`1:30`, `45s` under a minute), an optional **countdown ring** that drains around the pill and turns amber then red, and a blinking **CLOSING SOON** note in the final 15 seconds
 - Named saved looks: save the whole dashboard as a look ("Compact", "Starting Soon"), switch between them in one click, and each one produces its own OBS URL — so a single dashboard can feed several browser sources. Looks can be **exported / imported** as a JSON file, and any overlay URL can be pasted back into the dashboard to restore its settings
 - Self-hosted Outfit font (the default family) with system fallbacks, so the overlay never depends on Google Fonts being reachable
 - Resilient Twitch bridge: an expired or revoked token is reported and stops retrying instead of hammering Twitch; transient failures and dropped sockets back off exponentially (3s → 30s) before giving up with an on-screen notice; and several overlays can share one token without deleting each other's subscriptions
+- Optional **GPU effects layer** (WebGL, off by default): real shader fluid in the bars, shader post effects (bloom, chromatic aberration, heat haze, film grain), 3D confetti and a 3D crown — with an `auto` mode that stays on the CSS path under a software rasteriser, render-on-demand loops that stop at rest, and automatic fallback on context loss. See `GPU-EFFECTS.md`
 
 ## Rendering engines
 
@@ -66,6 +67,31 @@ The dashboard's **Engine Status** panel reports both engines as *Active* only
 after verifying their assets actually loaded, so a partial upload is visible
 instead of showing up as a flat-looking overlay mid-stream.
 
+### Optional GPU layer (WebGL)
+
+Everything above is the baseline and needs no GPU. On top of it sits an
+optional WebGL 1 layer (`js/gl-effects.js`, `css/gl-effects.css`) for four
+heavier effects, all **off by default**:
+
+- **Real fluid** — shader-drawn liquid in the bars (wave surface, caustics,
+  bubbles, meniscus) with a per-bar slosh spring kicked by vote deltas.
+- **Shader post effects** — a real FBO post chain over the GL layer: bloom,
+  chromatic aberration, heat haze and film grain. It only grades pixels the
+  GL layer drew, so transparent areas over gameplay stay clean.
+- **3D confetti** — perspective-tumbling GPU pieces with two-sided lighting,
+  replacing the 2D canvas bursts in `full` mode.
+- **3D crown** — a lit crown mesh that springs between leaders, replacing the
+  SVG flyer in `full` mode.
+
+The dashboard's **GPU Effects (WebGL)** section picks the mode
+(`off` / `auto` / `lite` / `full`), trims each effect, sets the effect
+strength, and shows a live readout of the mode and renderer the preview frame
+actually reports. `auto` probes the renderer and stays on the CSS path under
+SwiftShader/llvmpipe; `lite` (fluid + post) and `full` (all four) are explicit
+overrides. The layer renders only while something is moving — idle cost is
+zero rAF callbacks — and falls back to the CSS path by itself on missing WebGL,
+shader failure or context loss. Full details: [`GPU-EFFECTS.md`](GPU-EFFECTS.md).
+
 ## Quick start
 
 1. Host this folder on any static host (for example GitHub Pages) and open `index.html`.
@@ -94,6 +120,11 @@ suites whose name contains "vert". It needs Node 22+ and a Chromium-based
 browser (Edge or Chrome; point `RH_BROWSER` at one if it is somewhere else) and
 has no npm dependencies. The `tests/` folder is not part of the published site.
 
+Suites: `twitch-unit` (bridge, Node only), `final-check`, `features-check`,
+`vert-check`, `presets-check`, `new-features`, `dash-features`, `dash-audio`,
+`dash-vert`, `dash-new`, `gl-effects` (optional WebGL layer, overlay +
+dashboard) and `obs-check`.
+
 ## Testing in OBS
 
 Run `obs-test.bat` from the project root. It builds the site, serves it on port
@@ -117,6 +148,11 @@ Drive it by hand from **Interact** (right-click the source, then click the
 preview): `1` start, `2` two-option, `B` bet, `W` whale, `L` lock, `P` paid,
 `R` refund, `C` clear, `A` resume the automatic loop. Any keypress stops the
 loop so it cannot fight you.
+
+To watch the optional GPU layer in OBS, append `&gl_effects=lite` or
+`&gl_effects=full` to the test URL (or `&gl_effects=auto`). The HUD's config
+line reports the live mode and renderer string, so you can see at a glance
+whether OBS handed the source a hardware GPU or SwiftShader.
 
 Flags:
 

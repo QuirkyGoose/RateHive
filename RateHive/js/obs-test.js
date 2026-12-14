@@ -58,10 +58,16 @@
     function configLine() {
         const c = overlay.config || {};
         const fixed = value => (typeof value === 'number' ? value.toFixed(2) : String(value));
+        let gpu = '';
+        const gl = window.rateHiveGL && window.rateHiveGL.state;
+        if (gl) {
+            gpu = ' gl=' + gl.mode + (gl.renderer ? ' (' + String(gl.renderer).slice(0, 42) + ')' : '') + (gl.error ? ' ERR ' + gl.error : '');
+        }
         return 'design=' + c.designPreset +
             ' compact=' + (c.compactMode ? 'on' : 'off') +
             ' frost=' + fixed(c.backdropFrost) +
-            ' tempo=' + fixed(c.motionTempo);
+            ' tempo=' + fixed(c.motionTempo) +
+            gpu;
     }
 
     function paint() {

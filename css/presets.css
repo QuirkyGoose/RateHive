@@ -179,6 +179,46 @@
     clip-path: none;
 }
 
+/* ---- 3d. Classic in the edge strip --------------------------------------
+   The edge layout docks the strip to the page border and its header is bare
+   micro text. Classic's own header capsule and the dissolved panel would
+   either inflate the strip past its one-row height or leave the capsules
+   touching the viewport edge, so the header stays micro and the stage keeps
+   just enough padding to hold the capsules off the border. Classic's
+   width-proportional flex-grow is left alone: in this design the capsule's
+   width IS the level, in the strip as much as in the row. */
+#rh-root[data-preset="classic"][data-layout="edge"] .rh-stage {
+    padding: 3px 6px;
+}
+
+/* The edge layout sizes its capsules with a flex shorthand that outranks
+   Classic's flex-grow rule (it carries the two-line attribute selector), so
+   the width encoding is restated here at matching specificity. */
+#rh-root[data-preset="classic"][data-layout="edge"] .rh-bar {
+    flex-grow: calc(0.35 + var(--fill-ratio, 0) * var(--rh-weight-k));
+}
+
+/* Classic's chip padding and square corners would turn the share badge into
+   a dark box taller than the micro capsule; it stays a slim pill instead. */
+#rh-root[data-preset="classic"][data-layout="edge"] .rh-outcome-pct {
+    padding: 0 5px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.32);
+    box-shadow: none;
+}
+
+#rh-root[data-preset="classic"][data-layout="edge"] .rh-header {
+    padding: 0 8px 0 2px;
+    background: none;
+    border: 0;
+    border-right: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 0;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
 /* ---- 4. The header becomes its own capsule ----------------------------- */
 #rh-root[data-preset="classic"] .rh-header {
     padding: 10px 16px;

@@ -54,8 +54,17 @@
     const MIN_FRAME_MS = 12;
     // Idle shimmer cadence: once the slosh has settled the fluid keeps its
     // ambient wave / caustic / bubble drift alive (as the CSS liquid does at
-    // rest) at ~30fps instead of stopping dead on the last slosh frame.
-    const AMBIENT_FRAME_MS = 33;
+    // rest) instead of stopping dead on the last slosh frame. The drift is
+    // slow (wave tile 18s, bubbles 11s), so 15fps reads identical to 30fps -
+    // and every idle present of a stage-sized WebGL canvas costs the OBS
+    // compositor a full-screen texture copy + blend, which was the source of
+    // the steady-state stuttering with the GPU layer on.
+    const AMBIENT_FRAME_MS = 66;
+    // Hard budget for the idle shimmer: after this many ambient-only frames
+    // the loop parks entirely (zero rAF callbacks until the next kick /
+    // resize / visibility change). uTime only advances on presented frames,
+    // so the drift simply resumes where it stopped - nothing jumps.
+    const AMBIENT_MAX_FRAMES = 240;
     const SOFTWARE_RE = /swiftshader|llvmpipe|softpipe|software|basic render|microsoft basic|mesa offscreen/i;
     const MODES = ['off', 'auto', 'lite', 'full'];
 
@@ -620,6 +629,7 @@ void main() {
             this._lastDraw = 0;
             this._fluidAmbient = false;
             this._ambientOnly = false;
+            this._ambientFrames = 0;
             this._reducedMotion = null;
             this._tickCount = 0;
             this._fluidDirty = false;
@@ -1250,7 +1260,9 @@ void main() {
             if (this._running) return;
             if (global.document && global.document.hidden) return;
             this._running = true;
+            // Fresh activity: restart the shimmer budget from zero.
             this._ambientOnly = false;
+            this._ambientFrames = 0;
             this._last = performance.now();
             this._raf = requestAnimationFrame(t => this._tick(t));
         }
@@ -1287,7 +1299,12 @@ void main() {
                 return;
             }
             this._lastDraw = now;
-            const dtMs = clamp(now - this._last, 1, 80);
+            // Clamp the step so a hitch (GC, OBS capture hiccup) cannot make
+            // the springs jump a huge dt. Ambient frames keep their exact
+            // elapsed time: uTime only advances on presented frames, so a
+            // slow shimmer cadence slows the drift instead of skipping it.
+            const rawMs = now - this._last;
+            const dtMs = this._ambientOnly ? Math.max(1, rawMs) : clamp(rawMs, 1, 80);
             this._last = now;
             const dt = dtMs / 1000;
             const dtF = Math.min(2.5, dtMs / 16.667);
@@ -1311,7 +1328,24 @@ void main() {
             }
             this.frames += 1;
             if (following) need = true;
+            const wasAmbient = this._ambientOnly;
             this._ambientOnly = !need && this._fluidAmbient;
+            if (this._ambientOnly) {
+                // Count consecutive shimmer frames and park the loop once the
+                // budget is spent: an idle overlay then costs zero rAF
+                // callbacks and zero compositor presents until something
+                // actually changes. Any real activity resets the counter.
+                this._ambientFrames = wasAmbient ? this._ambientFrames + 1 : 1;
+                if (this._ambientFrames > AMBIENT_MAX_FRAMES) {
+                    this._ambientOnly = false;
+                    this._ambientFrames = 0;
+                    this._running = false;
+                    this._raf = 0;
+                    return;
+                }
+            } else {
+                this._ambientFrames = 0;
+            }
             if (need || this._ambientOnly) {
                 this._raf = requestAnimationFrame(t => this._tick(t));
             } else {
